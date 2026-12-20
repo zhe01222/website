@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>AI 智慧垃圾分類與回收機｜系統邏輯架構</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --ink: #1f2430;
+    --ink-2: #5b6272;
+    --ink-3: #8d94a1;
+    --line: #e2e5eb;
+    --ai: #6a55d6;
+    --ai-bg: #efecfd;
+    --ai-line: #cfc6f7;
+    --plain: #5f6b7a;
+    --plain-bg: #f0f2f5;
+    --ok: #1f8a5b;
+    --ok-bg: #e5f5ec;
+    --bad: #c4423a;
+    --bad-bg: #fcebea;
+    --warn: #b7791f;
+    --warn-bg: #fdf3e1;
+    --active: #2f6fdb;
+    --active-bg: #e8f0fd;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Heiti TC", sans-serif;
+    font-size: 16px; line-height: 1.6;
+  }
+  button { touch-action: manipulation; }
+
+  /* ---------- 頁首與導覽 ---------- */
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 16px 28px 0; position: sticky; top: 0; z-index: 10; }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  .brand { display: flex; align-items: baseline; gap: 2px 12px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; font-weight: 700; line-height: 1.35; }
+  .brand small { color: var(--ink-2); }
+  nav { display: flex; gap: 2px; flex-wrap: wrap; margin-top: 8px; }
+  nav button {
+    border: none; background: none; cursor: pointer; font: inherit; font-size: 14.5px; color: var(--ink-2);
+    padding: 9px 12px; border-bottom: 3px solid transparent; white-space: nowrap; flex: none;
+  }
+  nav button:hover { color: var(--ink); }
+  nav button.on { color: var(--ink); border-bottom-color: var(--active); font-weight: 700; }
+  nav .k { font-size: 11px; color: var(--ink-3); margin-left: 3px; }
+  main { padding: 24px 28px 48px; }
+  .page { display: none; animation: pageIn .25s; }
+  .page.on { display: block; }
+  @keyframes pageIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ---------- 共用元件 ---------- */
+  h2 { font-size: 22px; margin: 0 0 4px; line-height: 1.4; }
+  h3 { font-size: 16px; margin: 0 0 10px; }
+  .lead { color: var(--ink-2); margin: 0 0 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; min-width: 0; }
+  .note { font-size: 12.5px; color: var(--ink-2); margin: 8px 0 0; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; vertical-align: middle; white-space: nowrap; }
+  .badge.ai { background: var(--ai-bg); color: var(--ai); }
+  .badge.opt { background: var(--ai-bg); color: var(--ai); border: 1px dashed var(--ai); }
+  .badge.plain { background: var(--plain-bg); color: var(--plain); }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .btn {
+    font: inherit; font-size: 14px; cursor: pointer; border-radius: 8px; padding: 7px 14px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  }
+  .btn:hover { border-color: #c5cbd5; }
+  .btn.primary { background: var(--active); color: #fff; border-color: var(--active); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .sim-tip { font-size: 12px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 6px 10px; display: inline-block; }
+
+  /* ---------- 1 總覽 ---------- */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+  .hero h2 { font-size: 30px; line-height: 1.35; }
+  .hero p { color: var(--ink-2); font-size: 17px; }
+  .loop { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .loop div { background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 8px; text-align: center; transition: all .3s; }
+  .loop div b { display: block; font-size: 15px; }
+  .loop div span { font-size: 12.5px; color: var(--ink-2); }
+  .loop div.hot { border-color: var(--active); background: var(--active-bg); transform: scale(1.04); }
+  .loop div.ai.hot { border-color: var(--ai); background: var(--ai-bg); }
+  .goto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+  .goto button {
+    font: inherit; text-align: left; cursor: pointer; background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 14px 16px; transition: transform .12s, border-color .12s;
+  }
+  .goto button:hover { transform: translateY(-2px); border-color: var(--active); }
+  .goto b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .goto span { font-size: 13px; color: var(--ink-2); }
+  .ctx { margin-top: 24px; }
+  .ctx a { color: var(--active); }
+
+  /* ---------- 2 問題推導 ---------- */
+  .prob { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .plist { display: flex; flex-direction: column; gap: 8px; }
+  .plist button { font: inherit; text-align: left; cursor: pointer; background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  .plist button small { display: block; color: var(--ink-2); font-size: 12.5px; }
+  .plist button.on { border-color: var(--active); background: var(--active-bg); }
+  .chain { display: flex; flex-direction: column; min-width: 0; }
+  .link {
+    display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; opacity: 0; transform: translateY(6px);
+    transition: opacity .3s, transform .3s;
+  }
+  .link.show { opacity: 1; transform: none; }
+  .link > b { font-size: 13.5px; color: var(--ink-2); }
+  .link.k-ai { background: var(--ai-bg); border-color: var(--ai-line); }
+  .link.k-sys { background: #f3f8f4; border-color: #cfe6d8; }
+  .chain .ar { text-align: center; color: var(--ink-3); font-size: 13px; line-height: 1.4; padding: 2px 0; }
+  .chip {
+    display: inline-block; font: inherit; font-size: 13px; cursor: pointer; border-radius: 8px; padding: 2px 10px; margin: 2px 4px 2px 0;
+    border: 1px solid var(--line); background: var(--plain-bg); color: var(--ink);
+  }
+  .chip.ai { background: #fff; border-color: var(--ai-line); color: #3d2f99; }
+  .stars { color: #e0a019; letter-spacing: 2px; }
+
+  /* ---------- 3 五層架構 ---------- */
+  .arch { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  .layer { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 10px; }
+  .layer-name { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; justify-content: center; padding: 10px 12px; }
+  .layer-name b { font-size: 15px; }
+  .layer-name span { font-size: 12px; color: var(--ink-2); }
+  .mods { display: flex; flex-wrap: wrap; gap: 8px; align-content: center; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
+  .mod { font: inherit; font-size: 14px; cursor: pointer; border: 1.5px solid var(--line); background: var(--plain-bg); color: var(--ink); border-radius: 10px; padding: 7px 12px; transition: all .15s; }
+  .mod.ai { background: var(--ai-bg); border-color: var(--ai-line); color: #3d2f99; }
+  .mod.sel { box-shadow: 0 0 0 3px var(--active); border-color: var(--active); }
+  .mod.in { box-shadow: 0 0 0 3px #f0b44c; }
+  .mod.out { box-shadow: 0 0 0 3px #3fb27f; }
+  .mod.dim { opacity: .35; }
+  .down { text-align: center; color: var(--ink-3); font-size: 13px; padding: 3px 0 3px 126px; }
+  .detail { position: sticky; top: 130px; }
+  .detail dl { margin: 10px 0 0; }
+  .detail dt { font-size: 12px; color: var(--ink-2); margin-top: 10px; }
+  .detail dd { margin: 2px 0 0; }
+  .sheet-close { display: none; }
+  .legend { display: flex; gap: 8px 14px; margin-top: 14px; font-size: 13px; color: var(--ink-2); flex-wrap: wrap; align-items: center; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  /* ---------- 4 判定模擬 ---------- */
+  .sim { display: grid; grid-template-columns: 290px minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+  .sim-col { min-width: 0; }
+  .sim-col > .card + .card { margin-top: 16px; }
+  .flow { min-width: 0; }
+  .node { background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 12px; transition: all .25s; }
+  .node .t { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14.5px; }
+  .node .num { width: 22px; height: 22px; border-radius: 50%; background: var(--plain-bg); color: var(--plain); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+  .node .d { font-size: 12.5px; color: var(--ink-2); margin-left: 30px; }
+  .node .msg { display: none; }
+  .node.active { border-color: var(--active); background: var(--active-bg); box-shadow: 0 0 0 3px rgba(47,111,219,.15); }
+  .node.active .num { background: var(--active); color: #fff; }
+  .node.done { border-color: #b9c9ea; }
+  .node.done .num { background: #b9c9ea; color: #fff; }
+  .node.skip { opacity: .3; }
+  .node.res-ok { border-color: var(--ok); background: var(--ok-bg); }
+  .node.res-bad { border-color: var(--bad); background: var(--bad-bg); }
+  .node.res-warn { border-color: var(--warn); background: var(--warn-bg); }
+  .flow .ar { text-align: center; color: var(--ink-3); font-size: 12px; line-height: 1.2; padding: 2px 0; }
+  .code { background: #1e2430; color: #d6dbe4; border-radius: 10px; padding: 12px 0; font-family: Consolas, Menlo, "Noto Sans TC", monospace; font-size: 13px; line-height: 1.75; }
+  .code div { padding: 0 14px; white-space: pre-wrap; word-break: break-word; border-left: 3px solid transparent; }
+  .code div.hl { background: rgba(47,111,219,.35); border-left-color: #7fb0ff; color: #fff; }
+  .code div.hl-bad { background: rgba(196,66,58,.35); border-left-color: #ff8f86; color: #fff; }
+  .code .cm { color: #8f9bb0; }
+  .log { list-style: none; margin: 0; padding: 0; min-height: 90px; }
+  .log li { padding: 5px 0 5px 12px; border-left: 3px solid var(--line); margin-bottom: 4px; font-size: 13.5px; animation: pageIn .3s; }
+  .log li b { color: var(--active); margin-right: 4px; }
+  .log li.ok { border-color: var(--ok); }
+  .log li.bad { border-color: var(--bad); }
+  .log li.empty { color: var(--ink-2); border-color: transparent; padding-left: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+  .seg button { font: inherit; font-size: 13.5px; border: none; background: var(--card); padding: 6px 14px; cursor: pointer; color: var(--ink-2); }
+  .seg button.on { background: var(--active); color: #fff; }
+  .scen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .scen button { font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; background: var(--card); border: 1.5px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+  .scen button small { display: block; color: var(--ink-2); font-size: 11.5px; }
+  .scen button.on { border-color: var(--active); background: var(--active-bg); }
+  .form { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 10px; align-items: center; font-size: 13.5px; }
+  .form.form-th { grid-template-columns: 80px minmax(0, 1fr); }
+  .form label { color: var(--ink-2); }
+  .form select { font: inherit; font-size: 13.5px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; width: 100%; min-width: 0; background: #fff; color: var(--ink); }
+  .rangeval { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .rangeval input[type=range] { flex: 1; min-width: 0; width: 100%; }
+  .rangeval output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+  .th-box { background: var(--ai-bg); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
+  .th-box label { color: #3d2f99; font-weight: 700; }
+  .screen { border-radius: 10px; padding: 12px; text-align: center; background: #1e2430; color: #e9edf3; min-height: 66px; display: flex; flex-direction: column; justify-content: center; }
+  .screen .big { font-size: 19px; font-weight: 700; }
+  .screen.ok .big { color: #6fdca6; }
+  .screen.bad .big { color: #ff8f86; }
+  .screen small { color: #aab3c2; }
+  .truth { margin-top: 8px; font-size: 13.5px; padding: 6px 10px; border-radius: 8px; display: none; }
+  .truth.show { display: block; }
+  .truth.good { background: var(--ok-bg); color: var(--ok); }
+  .truth.miss { background: var(--warn-bg); color: var(--warn); font-weight: 700; }
+  pre.json { margin: 8px 0 0; background: #f3f4f7; border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.5; overflow-x: auto; font-family: Consolas, Menlo, monospace; max-width: 100%; }
+
+  /* ---------- 5 狀態機 ---------- */
+  .sm { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  .smsvg { display: block; width: 100%; height: auto; }
+  .smsvg.tall { max-width: 440px; margin: 0 auto; }
+  .smsvg .st rect { fill: #fff; stroke: #c3c9d3; stroke-width: 1.5; transition: all .25s; }
+  .smsvg .st text { font-size: 14px; fill: var(--ink); font-weight: 700; }
+  .smsvg.tall .st text { font-size: 15px; }
+  .smsvg .st.cur rect { fill: var(--active-bg); stroke: var(--active); stroke-width: 3; }
+  .smsvg .st.err rect { stroke-dasharray: 5 4; }
+  .smsvg .st.err.cur rect { fill: var(--bad-bg); stroke: var(--bad); }
+  .smsvg .tr { fill: none; stroke: #b3bac6; stroke-width: 1.5; }
+  .smsvg .tr.go { stroke: var(--active); stroke-width: 2.5; }
+  .smsvg .tl { font-size: 11.5px; fill: var(--ink-2); }
+  .smsvg.tall .tl { font-size: 13px; }
+  .evts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .evts .btn { font-size: 13px; padding: 6px 8px; }
+  .cache { font-size: 13px; margin-top: 10px; padding: 6px 10px; border-radius: 8px; background: var(--plain-bg); color: var(--ink-2); }
+  .cache.on { background: var(--warn-bg); color: var(--warn); font-weight: 700; }
+
+  /* ---------- 6 雲端分析 ---------- */
+  .cloud-top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  .cloud-main { min-width: 0; }
+  .pol { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .pol label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+  .pol input { margin-top: 5px; flex: none; }
+  .bar { display: grid; grid-template-columns: 130px minmax(0, 1fr) 78px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13.5px; }
+  .bar .track { background: var(--plain-bg); border-radius: 6px; height: 14px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--ai); border-radius: 6px; transition: width .5s; }
+  .bar .v { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar.kv { grid-template-columns: 150px minmax(0, 1fr); }
+  .heat { width: 100%; border-collapse: separate; border-spacing: 4px; font-size: 13px; }
+  .heat th { font-weight: 400; color: var(--ink-2); text-align: left; }
+  .heat td { text-align: center; border-radius: 6px; padding: 8px 4px; font-variant-numeric: tabular-nums; transition: background .4s; }
+  .heat td.max { outline: 2.5px solid var(--bad); }
+  .hours { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin-top: 6px; }
+  .hours div { flex: 1; background: #b9c9ea; border-radius: 3px 3px 0 0; transition: height .5s; }
+  .hours div.peak { background: var(--active); }
+  .hlab { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); }
+  .finding { border-left: 4px solid var(--ai); background: var(--ai-bg); border-radius: 0 10px 10px 0; padding: 10px 14px; margin-bottom: 8px; font-size: 14.5px; }
+  .finding b { color: #3d2f99; }
+  .delta { font-size: 12.5px; margin-left: 6px; white-space: nowrap; }
+  .delta.down { color: var(--ok); }
+  .delta.up { color: var(--bad); }
+  .blind { background: var(--plain-bg); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-width: 0; }
+  .kpi span { font-size: 12.5px; color: var(--ink-2); display: block; }
+  .kpi b { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- 7 門檻權衡 ---------- */
+  .tr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+  .chart { display: block; width: 100%; height: auto; }
+  .chart .axis { stroke: #c3c9d3; }
+  .chart .lbl { font-size: 11px; fill: var(--ink-2); }
+
+  /* ---------- 8 表格 ---------- */
+  table.t { width: 100%; border-collapse: collapse; background: var(--card); border-radius: var(--radius); overflow: hidden; }
+  table.t th, table.t td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.t th { background: #f3f4f7; font-size: 14px; }
+  .key-msg { margin-top: 20px; padding: 16px 20px; border-radius: var(--radius); background: var(--ai-bg); color: #2e2477; font-weight: 700; font-size: 17px; }
+  footer { text-align: center; color: var(--ink-3); font-size: 12px; padding: 0 0 24px; }
+
+  /* =========================================================
+     平板（≤1100px）：判定模擬改成兩欄
+     ========================================================= */
+  @media (max-width: 1100px) {
+    .sim { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sim > .col3 { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .sim > .col3 > .card + .card { margin-top: 0; }
+  }
+
+  /* =========================================================
+     手機與小平板（≤900px）
+     ========================================================= */
+  @media (max-width: 900px) {
+    header { padding: 10px 14px 0; }
+    h1 { font-size: 18px; }
+    .brand small { font-size: 12px; }
+    nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 4px -14px 0; padding: 0 6px; }
+    nav::-webkit-scrollbar { display: none; }
+    nav button { padding: 10px; }
+    nav .k { display: none; }
+    main { padding: 16px 14px 28px; }
+    h2 { font-size: 19px; }
+    .lead { font-size: 15px; }
+    .card { padding: 14px; }
+    .btn { padding: 9px 14px; }
+
+    .hero, .prob, .arch, .sm, .tr-grid, .grid2, .grid3, .cloud-top { grid-template-columns: minmax(0, 1fr); }
+    .hero { gap: 16px; }
+    .hero h2 { font-size: 24px; }
+    .hero p { font-size: 16px; }
+    .goto, .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .goto { margin-top: 16px; }
+    .ctx { margin-top: 16px; }
+
+    /* 問題推導：問題清單改成可左右滑動 */
+    .plist { flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 2px 14px 6px; }
+    .plist::-webkit-scrollbar { display: none; }
+    .plist button { flex: 0 0 auto; max-width: 72vw; }
+
+    /* 五層架構：模組說明改成底部浮動面板 */
+    .layer { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .layer-name { flex-direction: row; align-items: baseline; gap: 8px; padding: 6px 12px; }
+    .down { padding-left: 0; }
+    .mod { scroll-margin-top: 120px; }
+    .detail {
+      position: fixed; left: 10px; right: 10px; top: auto; bottom: calc(10px + env(safe-area-inset-bottom));
+      z-index: 30; max-height: 50vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      box-shadow: 0 10px 40px rgba(20, 30, 50, .22); border-color: #c9d2e3;
+    }
+    .detail.empty { display: none; }
+    .detail h2 { padding-right: 42px; }
+    .sheet-close {
+      display: block; position: absolute; top: 8px; right: 8px; width: 36px; height: 36px;
+      border: none; border-radius: 50%; background: var(--plain-bg); color: var(--ink-2);
+      font-size: 22px; line-height: 1; cursor: pointer;
+    }
+    #arch.sheet-open { padding-bottom: 52vh; }
+
+    /* 判定模擬：重新排列順序，控制鈕固定在畫面底部 */
+    .sim { grid-template-columns: minmax(0, 1fr); }
+    .sim > .sim-col { display: contents; }
+    .sim > .sim-col > .card + .card { margin-top: 0; }
+    .set-card { order: 1; }
+    .flow { order: 2; }
+    .res-card { order: 3; }
+    .code-card { order: 4; }
+    .log-card { order: 5; }
+    .node, .res-card { scroll-margin-top: 120px; }
+    .node .msg:not(:empty) { display: block; margin: 6px 0 2px 30px; font-size: 13.5px; color: var(--ink); }
+    .node .msg.bad { color: var(--bad); }
+    .node .msg.ok { color: var(--ok); }
+    .code { font-size: 12.5px; }
+    .form select { font-size: 16px; padding: 6px 8px; }
+    .simbar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; margin: 0; flex-wrap: nowrap;
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      background: rgba(255, 255, 255, .97); border-top: 1px solid var(--line);
+      box-shadow: 0 -4px 16px rgba(20, 30, 50, .08);
+    }
+    .simbar .btn { flex: 1; padding: 11px 6px; font-size: 15px; }
+    #sim.on { padding-bottom: 84px; }
+
+    /* 雲端與門檻：控制面板移到最上方 */
+    .cloud-ctrl, .tr-ctrl { order: -1; }
+    .kpis { scroll-margin-top: 120px; }
+    .heat { font-size: 12.5px; border-spacing: 3px; }
+    .bar { grid-template-columns: 104px minmax(0, 1fr) 70px; }
+    .bar.kv { grid-template-columns: 150px minmax(0, 1fr); }
+
+    footer { display: none; }
+  }
+
+  /* 手機瀏海與圓角安全區 */
+  @media (max-width: 900px) {
+    header { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+    main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  }
+
+  /* 手機橫放（高度很矮）：頁首不固定，留更多空間給內容 */
+  @media (max-width: 900px) and (max-height: 500px) {
+    header { position: static; }
+    .brand small { display: none; }
+    .detail { max-height: 62vh; }
+    #arch.sheet-open { padding-bottom: 64vh; }
+    .mod, .node, .res-card, .kpis { scroll-margin-top: 12px; }
+  }
+
+  /* 表格在窄螢幕改成卡片 */
+  @media (max-width: 640px) {
+    table.t, table.t tbody, table.t tr, table.t td { display: block; width: auto; }
+    table.t { background: none; border-radius: 0; overflow: visible; }
+    table.t tr:first-child { display: none; }
+    table.t tr { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; padding: 8px 0; }
+    table.t td { border: none; padding: 3px 14px; }
+    table.t td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--ink-2); }
+    table.t td:first-child { font-weight: 700; }
+    table.t td:first-child::before { display: none; }
+    .key-msg { font-size: 16px; padding: 14px 16px; }
+  }
+
+  /* 手機（≤560px） */
+  @media (max-width: 560px) {
+    .loop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .loop div[data-i="0"] { order: 0; }
+    .loop div[data-i="1"] { order: 1; }
+    .loop div[data-i="2"] { order: 2; }
+    .loop div[data-i="3"] { order: 3; }
+    .loop div[data-i="4"] { order: 4; }
+    .loop div[data-i="5"] { order: 5; }
+    .loop div.hot { transform: none; }
+    .link { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .kpi b { font-size: 20px; }
+  }
+
+  /* 觸控裝置不顯示鍵盤提示 */
+  @media (max-width: 900px), (hover: none) {
+    .kbd { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <h1>AI 智慧垃圾分類與回收機</h1>
+      <small>計算機概論期末專題・主題 05・系統邏輯架構</small>
+    </div>
+    <nav id="nav" aria-label="頁面導覽"></nav>
+  </div>
+</header>
+
+<main><div class="wrap">
+
+<!-- ================= 1 總覽 ================= -->
+<section class="page" id="home">
+  <div class="hero">
+    <div>
+      <h2>不只幫忙分類，<br>更要讓回收問題被看見</h2>
+      <p>每一次投入都會變成一筆資料。機器在現場即時判斷收或退，雲端再用這些資料找出「哪裡、什麼時候、什麼東西」出了問題，交給管理者決定對策。</p>
+      <div class="row">
+        <span class="badge plain">辨識在機器上（邊緣運算）</span>
+        <span class="badge plain">分析在雲端</span>
+        <span class="badge ai">AI 只用在真正需要的地方</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>系統循環</h3>
+      <div class="loop" id="loop">
+        <div data-i="0"><b>現場投入</b><span>民眾投入回收物</span></div>
+        <div data-i="1" class="ai"><b>邊緣辨識</b><span>CNN＋感測融合</span></div>
+        <div data-i="2"><b>收下或退回</b><span>擋板分流、螢幕提示</span></div>
+        <div data-i="5"><b>現場改善</b><span>標示、清運、巡查</span></div>
+        <div data-i="4"><b>管理者決策</b><span>依問題決定對策</span></div>
+        <div data-i="3" class="ai"><b>雲端找出問題</b><span>誤投、異常、新品項</span></div>
+      </div>
+      <p class="note">循環順序：現場投入 → 邊緣辨識 → 收下或退回 → 雲端找出問題 → 管理者決策 → 現場改善 → 再回到現場投入。</p>
+    </div>
+  </div>
+  <div class="goto" id="goto"></div>
+  <div class="card ctx">
+    <h3>為什麼要讓問題被看見</h3>
+    <p style="margin:0">臺北市環保局表示，行人垃圾桶常被違規丟入家戶垃圾；試辦加蓋與縮小投入口都無法防範，總量已從約 2000 組減至 806 組（<a href="https://udn.com/news/story/7323/9670052" target="_blank" rel="noopener">聯合新聞網，2026</a>）。缺少資料時，管理者只能選擇「撤除」或「保留」，無法針對問題發生的地點與時段處理。</p>
+  </div>
+</section>
+
+<!-- ================= 2 問題推導 ================= -->
+<section class="page" id="problems">
+  <h2>問題推導：從現實問題到系統設計</h2>
+  <p class="lead">每個功能都必須說得出「為了解決哪個問題」。點選問題查看完整推導鏈，點模組可跳到架構圖。</p>
+  <div class="prob">
+    <div class="plist" id="plist"></div>
+    <div class="chain" id="chain"></div>
+  </div>
+</section>
+
+<!-- ================= 3 五層架構 ================= -->
+<section class="page" id="arch">
+  <h2>五層系統架構</h2>
+  <p class="lead">點選模組查看說明；同時會標出資料從哪裡來（橘框）、送到哪裡去（綠框）。</p>
+  <div class="arch">
+    <div id="layers"></div>
+    <div class="card detail empty" id="detail" aria-live="polite"></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--ai-bg);border:1.5px solid var(--ai-line)"></i>使用 AI</span>
+    <span><i style="background:var(--plain-bg);border:1.5px solid var(--line)"></i>非 AI（感測器、規則、機構）</span>
+    <span><i style="box-shadow:0 0 0 2px #f0b44c"></i>輸入來源</span>
+    <span><i style="box-shadow:0 0 0 2px #3fb27f"></i>輸出對象</span>
+    <button class="btn" id="clearSel" style="padding:2px 10px;font-size:12.5px">清除選取</button>
+  </div>
+</section>
+
+<!-- ================= 4 判定模擬 ================= -->
+<section class="page" id="sim">
+  <h2>判定流程模擬</h2>
+  <p class="lead">流程圖、程式邏輯與機器螢幕同步。按「下一步」<span class="kbd">（或 → ／空白鍵）</span>逐步執行；可切換到「自訂參數」自己設定物品條件。</p>
+  <div class="sim">
+    <div class="flow" id="flow"></div>
+
+    <div class="sim-col col2">
+      <div class="card code-card">
+        <h3>判定邏輯（虛擬碼）</h3>
+        <div class="code" id="code"></div>
+      </div>
+      <div class="card log-card">
+        <h3>系統訊息</h3>
+        <ul class="log" id="log"></ul>
+      </div>
+    </div>
+
+    <div class="sim-col col3">
+      <div class="card set-card">
+        <div class="seg" id="mode">
+          <button data-m="preset" class="on">預設情境</button>
+          <button data-m="custom">自訂參數</button>
+        </div>
+        <div id="presetBox"><div class="scen" id="scen"></div></div>
+        <div id="customBox" style="display:none">
+          <div class="form">
+            <label for="cTruth">實際物品</label>
+            <select id="cTruth"></select>
+            <label for="cLabel">CNN 判定</label>
+            <select id="cLabel"><option value="pet">寶特瓶</option><option value="can">鐵鋁罐</option><option value="carton">鋁箔包</option></select>
+            <label for="cConf">信心分數</label>
+            <div class="rangeval"><input type="range" id="cConf" min="0.10" max="0.99" step="0.01" value="0.70"><output id="oConf">0.70</output></div>
+            <label for="cWeight">重量（g）</label>
+            <div class="rangeval"><input type="range" id="cWeight" min="1" max="400" step="1" value="28"><output id="oWeight">28</output></div>
+            <label for="cMetal">金屬感測</label>
+            <select id="cMetal"><option value="0">無反應</option><option value="1">有反應</option></select>
+            <label for="cShape">輪廓</label>
+            <select id="cShape"></select>
+            <label for="cPoints">今日點數</label>
+            <div class="rangeval"><input type="range" id="cPoints" min="0" max="20" step="1" value="2"><output id="oPoints">2</output></div>
+          </div>
+        </div>
+        <div class="th-box">
+          <div class="form">
+            <label for="thSlider">信心門檻</label>
+            <div class="rangeval"><input type="range" id="thSlider" min="0.50" max="0.99" step="0.01" value="0.85"><output id="oTh">0.85</output></div>
+          </div>
+          <p class="note" style="margin-top:4px">門檻越高，越多物品交給感測融合；越低，越容易誤收。可到「門檻權衡」頁看整體影響。</p>
+        </div>
+        <div class="row simbar">
+          <button class="btn primary" id="btnNext">下一步 →</button>
+          <button class="btn" id="btnAuto">自動播放</button>
+          <button class="btn" id="btnReset">重設</button>
+        </div>
+      </div>
+
+      <div class="card res-card" id="resCard">
+        <h3>機器螢幕</h3>
+        <div class="screen" id="screen"><span class="big">請投入回收物</span><small>等待投入</small></div>
+        <div class="truth" id="truth"></div>
+        <h3 style="margin-top:14px">上傳的事件紀錄</h3>
+        <pre class="json" id="json">（流程結束後產生）</pre>
+        <p class="note">數值皆為示意，非實際量測資料。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 5 狀態機 ================= -->
+<section class="page" id="state">
+  <h2>機器狀態機</h2>
+  <p class="lead">機器在任何時刻只會處於一個狀態，且只有特定事件能讓它轉換。這能防止流程被打斷，例如「判定中」不能再投入第二件物品。</p>
+  <div class="sm">
+    <div class="card">
+      <svg class="smsvg" id="smsvg" viewBox="0 0 900 380" role="img" aria-label="回收機狀態轉換圖"></svg>
+    </div>
+    <div class="card">
+      <h3>目前狀態：<span id="smCur"></span></h3>
+      <p id="smDesc" style="margin:0 0 12px;color:var(--ink-2);font-size:14px"></p>
+      <h3>觸發事件</h3>
+      <div class="evts" id="evts"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="smAutoOk">自動跑一輪（收下）</button>
+        <button class="btn" id="smAutoBad">自動跑一輪（退回）</button>
+      </div>
+      <div class="cache" id="cache">暫存紀錄：0 筆</div>
+      <h3 style="margin-top:14px">狀態紀錄</h3>
+      <ul class="log" id="smLog"></ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 6 雲端分析 ================= -->
+<section class="page" id="cloud">
+  <h2>雲端：AI 找出問題</h2>
+  <p class="lead">模擬兩台回收機一天的使用紀錄，觀察雲端能找出哪些問題；再勾選管理者對策，重新模擬看改善效果。</p>
+  <div class="row" style="margin-bottom:12px">
+    <span class="sim-tip">簡化模擬：用規則與亂數產生示意資料，非真實 AI 模型或實測數據</span>
+  </div>
+  <div class="cloud-top">
+    <div class="cloud-main">
+      <div class="kpis" id="kpis"></div>
+      <h3>AI 找出的問題</h3>
+      <div id="findings"></div>
+    </div>
+    <div class="card cloud-ctrl">
+      <h3>管理者對策</h3>
+      <div class="pol">
+        <label><input type="checkbox" id="pIcon"> 投入口加貼「塑膠杯 vs 寶特瓶」對照圖示</label>
+        <label><input type="checkbox" id="pSink"> 回收區設置倒水槽</label>
+        <label><input type="checkbox" id="pPatrol"> 宿舍晚間加強巡查</label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="runDay">模擬一天</button>
+        <button class="btn" id="newSeed">換一組亂數</button>
+      </div>
+      <p class="note">模擬假設：對照圖示使塑膠杯誤投減半；倒水槽使未倒乾淨減少 60%；巡查使宿舍晚間一般垃圾減少 60%。</p>
+    </div>
+  </div>
+  <div class="grid3" style="margin-top:16px">
+    <div class="card"><h3>退回原因分布</h3><div id="reasons"></div></div>
+    <div class="card"><h3>退回熱點（地點 × 時段）</h3><table class="heat" id="heat"></table></div>
+    <div class="card"><h3>各時段投入量</h3><div class="hours" id="hours"></div><div class="hlab"><span>0 時</span><span>6</span><span>12</span><span>18</span><span>23 時</span></div></div>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <div class="card"><h3>異常帳號偵測 <span class="badge opt">AI・選用</span></h3><div id="anom"></div></div>
+    <div class="card"><h3>系統看不見的問題</h3><div class="blind" id="blind"></div></div>
+  </div>
+</section>
+
+<!-- ================= 7 門檻權衡 ================= -->
+<section class="page" id="tradeoff">
+  <h2>門檻權衡：信心分數門檻該訂多少</h2>
+  <p class="lead">用 1000 件模擬物品測試不同門檻。門檻越高越安全，但更多物品要多花時間做感測融合；門檻太低則會誤收。</p>
+  <div class="tr-grid">
+    <div class="card">
+      <svg class="chart" id="trChart" viewBox="0 0 700 330" role="img" aria-label="門檻與誤收、融合比例的關係"></svg>
+      <div class="legend" style="margin-top:4px">
+        <span><i style="background:var(--bad)"></i>誤收件數（每 1000 件）</span>
+        <span><i style="background:var(--ai)"></i>交給感測融合的比例（%）</span>
+      </div>
+    </div>
+    <div class="card tr-ctrl">
+      <div class="form form-th">
+        <label for="trTh" style="font-weight:700;color:var(--ink)">門檻</label>
+        <div class="rangeval"><input type="range" id="trTh" min="0.50" max="0.99" step="0.01" value="0.85"><output id="oTrTh">0.85</output></div>
+      </div>
+      <div id="trStats" style="margin-top:12px"></div>
+      <button class="btn" id="trApply" style="margin-top:10px">套用到判定模擬</button>
+      <p class="note">模擬資料，僅用來說明門檻的取捨。實際門檻要用真實測試資料決定。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 8 設計理由 ================= -->
+<section class="page" id="why">
+  <h2>設計理由與限制</h2>
+  <p class="lead">判定順序不是隨便排的，每一步都依賴前一步的結果。</p>
+  <table class="t">
+    <tr><th style="width:30%">順序安排</th><th>理由</th></tr>
+    <tr><td>先 CNN，必要時才融合</td><td>大部分物品靠影像就能判斷，只有不確定時才多花時間做融合，整體速度比較快。</td></tr>
+    <tr><td>類別確定後才比對重量</td><td>正常的重量範圍要看是哪一類物品，所以必須先知道類別。</td></tr>
+    <tr><td>全部通過才給點</td><td>被退回的物品不給點，避免有人故意投入異物騙點數。</td></tr>
+    <tr><td>收下或退回之後才上傳</td><td>判定不需要網路，斷線時紀錄先暫存在機器上；退回紀錄也會上傳，作為誤投分析的資料。</td></tr>
+  </table>
+  <h2 style="margin-top:28px">限制與改善</h2>
+  <p class="lead">AI 只能找出它看得到的問題，對策仍由人決定。</p>
+  <table class="t">
+    <tr><th style="width:18%">限制</th><th style="width:42%">說明</th><th>改善方式</th></tr>
+    <tr><td>只看得到投入的東西</td><td>丟在機器旁或地上的垃圾，AI 看不到。</td><td>搭配巡查；設在有人管理的地點。</td></tr>
+    <tr><td>誤收看不見</td><td>被錯誤收下的物品不會產生退回紀錄，系統自己無法發現。</td><td>定期人工抽查回收桶，並調整門檻。</td></tr>
+    <tr><td>相似物品誤判</td><td>寶特瓶與透明塑膠杯外觀相近，壓扁或撕掉標籤後更難分辨。</td><td>多感測器融合；信心分數低就退回。</td></tr>
+    <tr><td>關聯不等於原因</td><td>AI 找出「某時段誤投多」，不代表知道原因。</td><td>由人實地確認原因，再決定對策。</td></tr>
+    <tr><td>誤報</td><td>異常偵測可能把正常的大量回收當成異常。</td><td>人工確認後再處理。</td></tr>
+    <tr><td>隱私</td><td>鏡頭與會員紀錄涉及個人資料。</td><td>只拍投入口內部；統計分析不綁定個人。</td></tr>
+    <tr><td>成本</td><td>建置與維護需要經費和人力。</td><td>先在一、兩個地點試辦。</td></tr>
+  </table>
+  <div class="key-msg">核心觀點：AI 用在物品辨識與找出問題；其他問題用感測器、規則或機構設計就能解決，對策由人決定。</div>
+</section>
+
+</div></main>
+
+<footer class="kbd">鍵盤操作：數字鍵 1–8 切換頁面・判定模擬頁 → ／空白鍵 下一步、R 重設</footer>
+
+<script>
+"use strict";
+
+/* =========================================================
+   螢幕尺寸偵測（手機／電腦共用）
+   ========================================================= */
+const MQ_NARROW = window.matchMedia("(max-width: 900px)");
+const MQ_TALL = window.matchMedia("(max-width: 700px)");
+const narrow = () => MQ_NARROW.matches;
+function onMQ(mq, fn) { if (mq.addEventListener) mq.addEventListener("change", fn); else if (mq.addListener) mq.addListener(fn); }
+function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
+function smoothTo(el, block) { if (el) el.scrollIntoView({ block: block || "start", behavior: "smooth" }); }
+function centerInRow(row, el) {
+  if (!row || !el || row.scrollWidth <= row.clientWidth) return;
+  const r = el.getBoundingClientRect(), p = row.getBoundingClientRect();
+  const dx = (r.left + r.width / 2) - (p.left + p.width / 2);
+  try { row.scrollBy({ left: dx, behavior: "smooth" }); } catch (e) { row.scrollLeft += dx; }
+}
+
+/* =========================================================
+   共用資料
+   ========================================================= */
+const CATS = {
+  pet:    { name: "寶特瓶", min: 15, max: 60 },
+  can:    { name: "鐵鋁罐", min: 10, max: 40 },
+  carton: { name: "鋁箔包", min: 8,  max: 35 }
+};
+const LABEL = { pet: "寶特瓶", can: "鐵鋁罐", carton: "鋁箔包", cup: "透明塑膠杯", trash: "一般垃圾" };
+const SHAPE = { bottle: "瓶狀（有瓶頸）", cup: "杯狀（寬口）", can: "罐狀", box: "盒狀", irregular: "不規則（壓扁、變形）" };
+const CFG = { th: 0.85, limit: 20 };
+
+const PAGES = [
+  { id: "home", label: "總覽" },
+  { id: "problems", label: "問題推導" },
+  { id: "arch", label: "五層架構" },
+  { id: "sim", label: "判定模擬" },
+  { id: "state", label: "狀態機" },
+  { id: "cloud", label: "雲端分析" },
+  { id: "tradeoff", label: "門檻權衡" },
+  { id: "why", label: "設計理由" }
+];
+
+/* =========================================================
+   核心：判定引擎（模擬、雲端、門檻頁共用同一套邏輯）
+   ========================================================= */
+function fuse(it) {
+  if (it.metal && it.weight <= 45) return "can";
+  if (it.shape === "bottle") return "pet";
+  if (it.shape === "box" && !it.metal && it.weight <= 40) return "carton";
+  if (it.shape === "cup") return "cup";
+  return null;
+}
+
+function decide(it, cfg) {
+  const t = [];
+  const add = (node, lines, msg, flag) => t.push({ node, lines, msg, flag });
+  let cat = it.label, used = "cnn";
+
+  add("s1", [0], "紅外線偵測到 1 件物品投入，開始判定。");
+  add("s2", [1], `拍照完成；重量 ${it.weight} g；金屬感測：${it.metal ? "有反應" : "無反應"}；輪廓：${SHAPE[it.shape]}。`);
+
+  if (it.conf >= cfg.th) {
+    add("s3", [2], `CNN 判定「${LABEL[cat]}」，信心分數 ${it.conf.toFixed(2)} ≥ 門檻 ${cfg.th.toFixed(2)}，直接採用。`);
+  } else {
+    add("s3", [2, 3], `CNN 最可能為「${LABEL[cat]}」，信心分數 ${it.conf.toFixed(2)} < 門檻 ${cfg.th.toFixed(2)}，交給感測融合。`);
+    used = "fusion";
+    cat = fuse(it);
+    if (!cat || !CATS[cat]) {
+      const reason = cat === "cup" ? "非收受類別" : "無法辨識";
+      add("s4", [4, 5], cat === "cup"
+        ? "融合重量、輪廓與金屬訊號後，判定為透明塑膠杯，不在本機收受類別。"
+        : "融合重量、輪廓與金屬訊號後，仍無法判定為任何收受類別。", "bad");
+      return done(false, cat, reason, false);
+    }
+    add("s4", [4], `融合重量、輪廓與金屬訊號後，判定為「${LABEL[cat]}」。`);
+  }
+
+  const c = CATS[cat];
+  if (it.weight > c.max) {
+    add("s5", [6, 7], `${c.name}正常重量 ${c.min}–${c.max} g，量到 ${it.weight} g，過重。`, "bad");
+    return done(false, cat, "過重（未倒乾淨）", false);
+  }
+  if (it.weight < c.min) {
+    add("s5", [6, 7], `${c.name}正常重量 ${c.min}–${c.max} g，量到 ${it.weight} g，過輕，可能不是${c.name}。`, "bad");
+    return done(false, cat, "過輕（疑似誤判）", false);
+  }
+  add("s5", [6], `${c.name}正常重量 ${c.min}–${c.max} g，量到 ${it.weight} g，在範圍內。`);
+
+  const gain = it.points < cfg.limit;
+  add("s6", gain ? [8, 9] : [8, 10], gain
+    ? `擋板轉向${c.name}桶；會員 +1 點（今日 ${it.points + 1}／${cfg.limit}）。`
+    : `擋板轉向${c.name}桶；今日已達 ${cfg.limit} 點上限，只回收、不加點。`);
+  return done(true, cat, null, gain);
+
+  function done(ok, cat, reason, gain) {
+    add("s7", ok ? [11, 12] : [12], ok ? "收下物品，事件紀錄上傳雲端。" : "退回物品，退回紀錄也上傳雲端，作為誤投分析資料。", ok ? "ok" : "bad");
+    return { trace: t, ok, cat, reason, gain, used };
+  }
+}
+
+/* 正確答案：只有真實類別屬於收受類別，且系統判定一致才算正確收下 */
+function judgeTruth(item, res) {
+  if (!item.truth) return null;
+  const shouldAccept = !!CATS[item.truth] && !item.dirty;
+  if (res.ok && (!shouldAccept || res.cat !== item.truth)) return "misAccept";
+  if (!res.ok && shouldAccept) return "wrongReject";
+  return "correct";
+}
+
+/* 亂數（固定種子，結果可重現） */
+function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const between = (r, a, b) => a + (b - a) * r();
+const pick = (r, weights) => {
+  const keys = Object.keys(weights);
+  const total = keys.reduce((s, k) => s + weights[k], 0);
+  let x = r() * total;
+  for (const k of keys) { x -= weights[k]; if (x <= 0) return k; }
+  return keys[keys.length - 1];
+};
+
+/* 產生一件模擬物品 */
+function genItem(r, opt = {}) {
+  const w = { pet: 0.45, can: 0.18, carton: 0.14, cup: 0.13, trash: 0.10 };
+  if (opt.nightDorm) w.trash = 0.24;
+  if (opt.icon) w.cup *= 0.5;
+  if (opt.nightDorm && opt.patrol) w.trash *= 0.4;
+  const truth = pick(r, w);
+  const dirtyP = opt.sink ? 0.07 : 0.18;
+  const it = { truth, dirty: false, metal: false, points: Math.floor(r() * 10) };
+
+  if (truth === "pet") {
+    const crushed = r() < 0.12;
+    it.dirty = r() < dirtyP;
+    it.weight = Math.round(between(r, 18, 45) + (it.dirty ? between(r, 150, 400) : 0));
+    it.shape = crushed ? "irregular" : "bottle";
+    it.label = crushed && r() < 0.4 ? "carton" : "pet";
+    it.conf = crushed ? between(r, 0.40, 0.78) : between(r, 0.80, 0.99);
+  } else if (truth === "can") {
+    const crushed = r() < 0.30;
+    it.metal = true;
+    it.weight = Math.round(between(r, 12, 20));
+    it.shape = crushed ? "irregular" : "can";
+    it.label = "can";
+    it.conf = crushed ? between(r, 0.35, 0.78) : between(r, 0.82, 0.99);
+  } else if (truth === "carton") {
+    it.dirty = r() < dirtyP * 0.6;
+    it.weight = Math.round(between(r, 10, 25) + (it.dirty ? between(r, 100, 250) : 0));
+    it.shape = r() < 0.1 ? "irregular" : "box";
+    it.label = "carton";
+    it.conf = between(r, 0.70, 0.98);
+  } else if (truth === "cup") {
+    it.weight = Math.round(between(r, 6, 18));
+    it.shape = r() < 0.1 ? "irregular" : "cup";
+    it.label = "pet";
+    it.conf = between(r, 0.35, 0.92);
+  } else {
+    it.metal = r() < 0.1;
+    it.weight = Math.round(between(r, 20, 150));
+    it.shape = r() < 0.5 ? "irregular" : "box";
+    it.label = ["pet", "can", "carton"][Math.floor(r() * 3)];
+    it.conf = between(r, 0.15, 0.62);
+  }
+  it.conf = Math.round(it.conf * 100) / 100;
+  return it;
+}
+
+/* =========================================================
+   導覽
+   ========================================================= */
+function buildNav() {
+  document.getElementById("nav").innerHTML = PAGES.map((p, i) =>
+    `<button data-p="${p.id}">${p.label}<span class="k">${i + 1}</span></button>`).join("");
+  document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => go(b.dataset.p)));
+}
+function go(id) {
+  if (!PAGES.find(p => p.id === id)) id = "home";
+  /* 網址用「#/頁面」格式，避免瀏覽器自動捲動到同名的區塊 */
+  try { if (location.hash !== "#/" + id) history.replaceState(null, "", "#/" + id); } catch (e) { /* 部分瀏覽器開本機檔案時不支援 */ }
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.p === id));
+  document.querySelectorAll(".page").forEach(s => s.classList.toggle("on", s.id === id));
+  if (id !== "sim") stopAuto();
+  if (id === "tradeoff") drawTradeoff();
+  centerInRow(document.getElementById("nav"), document.querySelector("#nav button.on"));
+  jumpTop();
+}
+function jumpTop() {
+  const el = document.documentElement, prev = el.style.scrollBehavior;
+  el.style.scrollBehavior = "auto";
+  window.scrollTo(0, 0);
+  el.style.scrollBehavior = prev;
+}
+
+/* =========================================================
+   1 總覽
+   ========================================================= */
+function initHome() {
+  const cards = [
+    ["problems", "問題推導", "五個現實問題如何推導出系統功能"],
+    ["arch", "五層架構", "22 個模組與資料流向"],
+    ["sim", "判定模擬", "逐步執行判定邏輯，可自訂參數"],
+    ["state", "狀態機", "機器狀態與合法的狀態轉換"],
+    ["cloud", "雲端分析", "模擬一天資料，看 AI 找出的問題"],
+    ["tradeoff", "門檻權衡", "信心門檻對誤收與速度的影響"],
+    ["why", "設計理由", "判定順序的理由與系統限制"]
+  ];
+  document.getElementById("goto").innerHTML = cards.map(c =>
+    `<button data-p="${c[0]}"><b>${c[1]} →</b><span>${c[2]}</span></button>`).join("");
+  document.querySelectorAll("#goto button").forEach(b => b.addEventListener("click", () => go(b.dataset.p)));
+
+  let k = 0;
+  setInterval(() => {
+    document.querySelectorAll("#loop div").forEach(d => d.classList.toggle("hot", +d.dataset.i === k));
+    k = (k + 1) % 6;
+  }, 1100);
+}
+
+/* =========================================================
+   2 問題推導
+   ========================================================= */
+const PROBLEMS = [
+  { id: "p1", title: "回收物分類混雜", tag: "例一・規則",
+    cause: "民眾分不清類別，丟的當下也沒人提醒。",
+    system: { face: "規則", fix: "統一回收桶標示，貼上常見物品圖示。" },
+    need: "投入時立即判斷類別，並自動分到對應的桶子。",
+    mods: ["camera", "cnn", "flap", "screen"],
+    tool: "CNN 影像分類：輕量 MobileNet，以 TensorFlow Lite 在邊緣裝置執行；原型可用 Teachable Machine。",
+    ai: true,
+    weak: "被壓扁、弄髒、標籤被撕掉的物品容易誤判；新品項需重新蒐集資料與訓練。",
+    trade: "輕量模型速度快、成本低，準確率略低。寧可退回，也不要收錯。",
+    stars: 5, sum: "整台機器最核心的 AI 功能。" },
+  { id: "p2", title: "透明塑膠杯被當成寶特瓶", tag: "例二・規則",
+    cause: "兩者外觀很像，連人都容易搞錯，單靠影像不夠可靠。",
+    system: { face: "規則", fix: "在投入口旁放「塑膠杯 vs 寶特瓶」對照圖示。" },
+    need: "影像不確定時，要有其他依據輔助判斷。",
+    mods: ["weight", "metal", "fusion"],
+    tool: "多感測器融合：信心分數、重量、輪廓一起輸入決策樹或隨機森林（scikit-learn）。",
+    ai: true,
+    weak: "每多一個感測器就多一份成本與故障點；殘留液體會讓重量失準。",
+    trade: "多花一點硬體成本，換來較少誤判；信心分數高時直接判定，速度更快。",
+    stars: 4, sum: "補足影像辨識的弱點，展現小組思考過 AI 的極限。" },
+  { id: "p3", title: "瓶內飲料沒倒乾淨", tag: "例三・規則",
+    cause: "民眾懶得倒乾淨，而且沒倒乾淨也不會怎樣。",
+    system: { face: "規則", fix: "回收區設置倒水槽與「先倒乾淨」標示。" },
+    need: "擋下沒倒乾淨的物品，並告訴使用者原因。",
+    mods: ["weight", "rule", "reject", "screen"],
+    tool: "AI 只負責判斷類別；重量是否異常用規則比對即可，不需要另外用 AI。",
+    ai: false,
+    weak: "同類容器容量差很多，重量範圍難訂；被退回幾次可能乾脆丟一般垃圾。",
+    trade: "門檻太嚴會誤退、降低使用意願；太鬆則擋不住。先訂寬鬆，再依資料調整。",
+    stars: 3, sum: "AI 搭配一般規則，報告要誠實標出「重量判斷不是 AI」。" },
+  { id: "p4", title: "有人刷點數", tag: "例四・誘因",
+    cause: "點數能兌換獎勵，就會有人想鑽漏洞。",
+    system: { face: "誘因", fix: "設定每日點數上限；物品投入後拿不回來。" },
+    need: "防止反覆投入同一物品或投入異物騙點數。",
+    mods: ["card", "points", "anomaly"],
+    tool: "異常偵測（選用）：Isolation Forest 分析投入頻率、時間間隔與數量。",
+    ai: "opt",
+    weak: "可能把幫整間寢室回收的人誤判成作弊；需要先累積使用資料。",
+    trade: "機構設計與每日上限就能擋下大部分作弊，成本低很多；AI 只處理少數高明手法。",
+    stars: 2, sum: "不一定要用 AI 的例子，說明小組懂得判斷 AI 的適用範圍。" },
+  { id: "p5", title: "回收桶滿出來", tag: "例五・責任",
+    cause: "沒人知道桶子什麼時候滿，也沒有指定由誰通報。",
+    system: { face: "責任", fix: "指定每個回收點的負責單位，訂定清運時間表。" },
+    need: "掌握桶內容量，快滿時通知清運。",
+    mods: ["ultra", "full", "notify"],
+    tool: "基本版：超音波感測器＋門檻規則，不需要 AI。進階版：時間序列預測（線性迴歸或 Prophet）。",
+    ai: false,
+    weak: "預測需要長期資料；考試週、連假時用量變化大，預測容易失準。",
+    trade: "一兩台機器時門檻通知就足夠；機器多到要規劃清運路線時，預測才有價值。",
+    stars: 5, sum: "導入初期用門檻通知，機器數量變多後再加入 AI 預測。" }
+];
+
+function initProblems() {
+  const box = document.getElementById("plist");
+  box.innerHTML = PROBLEMS.map(p => `<button data-id="${p.id}">${p.title}<small>${p.tag}</small></button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    showChain(b.dataset.id);
+    if (narrow()) centerInRow(box, b);
+  }));
+  showChain("p1");
+}
+
+function showChain(id) {
+  const p = PROBLEMS.find(x => x.id === id);
+  document.querySelectorAll("#plist button").forEach(b => b.classList.toggle("on", b.dataset.id === id));
+  const aiBadge = p.ai === true ? '<span class="badge ai">AI</span>' : p.ai === "opt" ? '<span class="badge opt">AI・選用</span>' : '<span class="badge plain">不需要 AI</span>';
+  const steps = [
+    ["問題", p.title, ""],
+    ["原因", p.cause, ""],
+    ["制度解法", `<span class="badge plain">${p.system.face}</span> ${p.system.fix}`, "k-sys"],
+    ["系統需求", p.need, ""],
+    ["對應模組", p.mods.map(m => `<button class="chip ${MODULES[m].ai !== "no" ? "ai" : ""}" data-mod="${m}">${MODULES[m].name}</button>`).join(""), ""],
+    ["技術工具", `${aiBadge} ${p.tool}`, p.ai === true ? "k-ai" : ""],
+    ["做不到的", p.weak, ""],
+    ["權衡利弊", p.trade, ""],
+    ["實用度", `<span class="stars">${"★".repeat(p.stars)}${"☆".repeat(5 - p.stars)}</span>`, ""],
+    ["總結", `<b>${p.sum}</b>`, ""]
+  ];
+  const chain = document.getElementById("chain");
+  chain.innerHTML = steps.map((s, i) => `
+    <div class="link ${s[2]}"><b>${s[0]}</b><div>${s[1]}</div></div>
+    ${i < steps.length - 1 ? '<div class="ar">↓</div>' : ""}`).join("");
+  chain.querySelectorAll(".link").forEach((el, i) => setTimeout(() => el.classList.add("show"), 70 * i));
+  chain.querySelectorAll("[data-mod]").forEach(b => b.addEventListener("click", () => { go("arch"); selectModule(b.dataset.mod); }));
+}
+
+/* =========================================================
+   3 五層架構
+   ========================================================= */
+const MODULES = {
+  camera:  { name: "攝影機＋補光", layer: "感測層", ai: "no", ex: "例一、例二", role: "拍攝投入物品的影像；機內補光讓光線固定，提高辨識穩定度。只拍投入口內部，不拍人。", prob: "回收物分類混雜" },
+  ir:      { name: "紅外線感測器", layer: "感測層", ai: "no", ex: "全部", role: "偵測到物品投入時，啟動拍照與量測。投入口一次只容納一件。", prob: "觸發整個判定流程" },
+  weight:  { name: "重量感測器", layer: "感測層", ai: "no", ex: "例二、例三", role: "量測物品重量，用來輔助分辨相似物品，並判斷飲料有沒有倒乾淨。", prob: "沒倒乾淨的瓶子汙染回收物" },
+  metal:   { name: "金屬感測器", layer: "感測層", ai: "no", ex: "例二", role: "判斷物品是否為金屬，辨識被壓扁或沒有標籤的鐵鋁罐。", prob: "外觀被破壞的罐子影像辨識不出來" },
+  ultra:   { name: "超音波感測器", layer: "感測層", ai: "no", ex: "例五", role: "量測桶內回收物的高度，換算成容量百分比。", prob: "回收桶滿出來沒人知道" },
+  cnn:     { name: "CNN 影像分類", layer: "邊緣運算層", ai: "yes", ex: "例一", role: "用輕量 CNN 判斷物品類別，並輸出信心分數。在機器上執行，斷網也能運作。", prob: "民眾分不清回收類別" },
+  fusion:  { name: "感測融合", layer: "邊緣運算層", ai: "yes", ex: "例二", role: "CNN 信心分數低時，把信心分數、重量、輪廓、金屬訊號一起輸入決策樹做最後判定。", prob: "寶特瓶與透明塑膠杯外觀相似" },
+  rule:    { name: "重量規則", layer: "邊緣運算層", ai: "no", ex: "例三", role: "依判定類別比對正常重量範圍，超出就退回。這是規則比對，不是 AI。", prob: "飲料沒倒乾淨" },
+  logic:   { name: "判定邏輯", layer: "邊緣運算層", ai: "no", ex: "全部", role: "依固定順序串接 CNN 分類、感測融合、重量規則，決定收下或退回。", prob: "確保每次判定順序一致" },
+  flap:    { name: "擋板分流", layer: "執行層", ai: "no", ex: "例一", role: "伺服馬達轉動擋板，把物品送進對應的回收桶。", prob: "後端需要人工重新分類" },
+  reject:  { name: "退回機構", layer: "執行層", ai: "no", ex: "例一～例三", role: "無法辨識或不符規定的物品，從退回口送回給使用者。", prob: "寧可退回，也不要收錯" },
+  screen:  { name: "螢幕提示", layer: "執行層", ai: "no", ex: "全部", role: "顯示判定結果、退回原因與獲得的點數。", prob: "民眾不知道自己哪裡丟錯" },
+  card:    { name: "讀卡機", layer: "執行層", ai: "no", ex: "例四", role: "刷學生證或掃 QR Code 登入會員，累積點數。", prob: "缺乏回收誘因" },
+  log:     { name: "事件紀錄", layer: "雲端層", ai: "no", ex: "全部", role: "每次投入產生一筆紀錄：時間、機器編號、類別、信心分數、重量、是否退回、原因。不含個人影像。", prob: "問題看不見、沒有資料" },
+  points:  { name: "點數上限", layer: "雲端層", ai: "no", ex: "例四", role: "限制每人每天最多累積的點數，已達上限就只回收、不加點。", prob: "有人刷點數" },
+  anomaly: { name: "異常偵測", layer: "雲端層", ai: "opt", ex: "例四", role: "分析帳號的投入頻率與時間間隔，找出可疑帳號，交由人工確認。", prob: "較高明的作弊行為" },
+  misuse:  { name: "誤投分析", layer: "雲端層", ai: "yes", ex: "報告主軸", role: "統計最常被退回的原因與熱點；把退回影像分群，找出模型不認得的新品項。", prob: "不知道問題出在哪裡" },
+  full:    { name: "滿桶通知", layer: "雲端層", ai: "no", ex: "例五", role: "容量超過門檻就通知清潔人員清運。機器變多後可加入時間序列預測。", prob: "回收桶滿出來" },
+  retrain: { name: "再訓練與更新", layer: "雲端層", ai: "yes", ex: "例一、例二", role: "用被退回的影像重新訓練模型，驗證後分批 OTA 更新到每台機器，失敗可自動還原。", prob: "新包裝出現、模型過時" },
+  dash:    { name: "管理儀表板", layer: "應用層", ai: "no", ex: "報告主軸", role: "呈現誤投排行、熱點、異常帳號、各桶容量，讓管理者決定對策。", prob: "決策缺乏依據" },
+  notify:  { name: "清潔通知", layer: "應用層", ai: "no", ex: "例五", role: "回收桶快滿或機器故障時，推播通知清潔人員。", prob: "清運不即時" },
+  app:     { name: "會員 App", layer: "應用層", ai: "no", ex: "例四", role: "查詢點數與回收紀錄，學習正確的分類方式。", prob: "缺乏回收誘因與知識" }
+};
+const LAYERS = [
+  { name: "感測層", where: "機器內", mods: ["camera", "ir", "weight", "metal", "ultra"] },
+  { name: "邊緣運算層", where: "機器內", mods: ["cnn", "fusion", "rule", "logic"] },
+  { name: "執行層", where: "機器內", mods: ["flap", "reject", "screen", "card"] },
+  { name: "雲端層", where: "伺服器", mods: ["log", "points", "anomaly", "misuse", "full", "retrain"] },
+  { name: "應用層", where: "手機／電腦", mods: ["dash", "notify", "app"] }
+];
+const BETWEEN = ["感測資料", "判定結果", "事件紀錄上傳", "問題報表與通知"];
+const EDGES = [
+  ["ir", "camera"], ["ir", "weight"], ["ir", "metal"],
+  ["camera", "cnn"], ["weight", "fusion"], ["weight", "rule"], ["metal", "fusion"],
+  ["cnn", "fusion"], ["cnn", "logic"], ["fusion", "logic"], ["rule", "logic"],
+  ["logic", "flap"], ["logic", "reject"], ["logic", "screen"], ["logic", "log"],
+  ["card", "points"], ["log", "points"], ["log", "misuse"], ["log", "anomaly"],
+  ["ultra", "full"], ["misuse", "retrain"], ["retrain", "cnn"],
+  ["misuse", "dash"], ["anomaly", "dash"], ["full", "notify"], ["full", "dash"], ["points", "app"]
+];
+const AI_LABEL = { yes: '<span class="badge ai">AI</span>', opt: '<span class="badge opt">AI・選用</span>', no: '<span class="badge plain">非 AI</span>' };
+
+function initArch() {
+  document.getElementById("layers").innerHTML = LAYERS.map((L, i) => `
+    <div class="layer">
+      <div class="layer-name"><b>${L.name}</b><span>${L.where}</span></div>
+      <div class="mods">${L.mods.map(id => `<button class="mod ${MODULES[id].ai !== "no" ? "ai" : ""}" data-id="${id}">${MODULES[id].name}</button>`).join("")}</div>
+    </div>
+    ${i < LAYERS.length - 1 ? `<div class="down">↓ ${BETWEEN[i]}</div>` : ""}`).join("");
+  document.querySelectorAll(".mod").forEach(b => b.addEventListener("click", () => selectModule(b.dataset.id)));
+  document.getElementById("clearSel").addEventListener("click", clearModule);
+  clearModule();
+}
+
+function selectModule(id) {
+  const m = MODULES[id];
+  const ins = EDGES.filter(e => e[1] === id).map(e => e[0]);
+  const outs = EDGES.filter(e => e[0] === id).map(e => e[1]);
+  document.querySelectorAll(".mod").forEach(b => {
+    const k = b.dataset.id;
+    b.classList.toggle("sel", k === id);
+    b.classList.toggle("in", ins.includes(k));
+    b.classList.toggle("out", outs.includes(k));
+    b.classList.toggle("dim", k !== id && !ins.includes(k) && !outs.includes(k));
+  });
+  const list = arr => arr.length ? arr.map(k => `<button class="chip ${MODULES[k].ai !== "no" ? "ai" : ""}" data-mod="${k}">${MODULES[k].name}</button>`).join("") : "—";
+  const box = document.getElementById("detail");
+  box.classList.remove("empty");
+  box.innerHTML = `
+    <button class="sheet-close" id="sheetClose" aria-label="關閉說明">×</button>
+    <h2>${m.name}</h2>${AI_LABEL[m.ai]}
+    <dl>
+      <dt>所在層</dt><dd>${m.layer}</dd>
+      <dt>作用</dt><dd>${m.role}</dd>
+      <dt>解決的問題</dt><dd>${m.prob}</dd>
+      <dt>對應例子</dt><dd>${m.ex}</dd>
+      <dt>資料來自</dt><dd>${list(ins)}</dd>
+      <dt>資料送往</dt><dd>${list(outs)}</dd>
+    </dl>`;
+  box.querySelectorAll("[data-mod]").forEach(b => b.addEventListener("click", () => selectModule(b.dataset.mod)));
+  document.getElementById("sheetClose").addEventListener("click", clearModule);
+  document.getElementById("arch").classList.add("sheet-open");
+
+  if (narrow()) {
+    /* 手機：讓選到的模組停在頁首與底部說明面板之間，不被擋住 */
+    box.scrollTop = 0;
+    const btn = document.querySelector(`.mod[data-id="${id}"]`);
+    const r = btn.getBoundingClientRect();
+    const headerBottom = Math.max(0, document.querySelector("header").getBoundingClientRect().bottom);
+    const sheetTop = box.getBoundingClientRect().top;
+    if (r.top < headerBottom + 6 || r.bottom > sheetTop - 6) {
+      const dy = r.top - (headerBottom + 12);
+      try { window.scrollBy({ top: dy, behavior: "smooth" }); } catch (e) { window.scrollBy(0, dy); }
+    }
+  }
+}
+
+function clearModule() {
+  document.querySelectorAll(".mod").forEach(b => b.classList.remove("sel", "in", "out", "dim"));
+  const box = document.getElementById("detail");
+  box.classList.add("empty");
+  box.innerHTML = `<h2>點選一個模組</h2><p class="note">例如點「CNN 影像分類」，可以看到它的資料來自攝影機，送往感測融合與判定邏輯；也會被雲端的「再訓練與更新」改善。</p>`;
+  document.getElementById("arch").classList.remove("sheet-open");
+}
+
+/* =========================================================
+   4 判定模擬
+   ========================================================= */
+const NODES = [
+  { id: "s1", n: 1, name: "偵測投入", d: "紅外線觸發，一次一件" },
+  { id: "s2", n: 2, name: "蒐集資料", d: "影像、重量、金屬、輪廓" },
+  { id: "s3", n: 3, name: "CNN 影像分類", d: "信心 ≥ 門檻 → 步驟 5", ai: true },
+  { id: "s4", n: 4, name: "感測融合", d: "能判定 → 步驟 5，否則退回", ai: true },
+  { id: "s5", n: 5, name: "重量規則", d: "範圍內 → 步驟 6，否則退回" },
+  { id: "s6", n: 6, name: "分流與給點", d: "未達上限才加點" },
+  { id: "s7", n: 7, name: "上傳事件紀錄", d: "收下或退回都上傳" },
+  { id: "res", n: "✓", name: "結果", d: "等待模擬" }
+];
+const CODE = [
+  '<span class="cm"># 紅外線偵測到投入時執行</span>',
+  '影像, 重量, 金屬, 輪廓 = 蒐集資料()',
+  '類別, 信心 = CNN分類(影像)',
+  'if 信心 &lt; 門檻:',
+  '    類別 = 感測融合(信心, 重量, 輪廓, 金屬)',
+  '    if 類別 不屬於 收受類別: return 退回(原因)',
+  'if 重量 在 正常範圍[類別] 內: 繼續',
+  'else: return 退回("請倒乾淨" 或 "重量異常")',
+  '擋板分流(類別)',
+  'if 今日點數 &lt; 每日上限: 加點(1)',
+  'else: 只回收、不加點',
+  'return 收下(類別)',
+  '<span class="cm"># 無論收下或退回：</span>上傳事件紀錄()'
+];
+const PRESETS = [
+  { id: "pet", name: "完整寶特瓶", hint: "一般情況", it: { truth: "pet", label: "pet", conf: 0.96, weight: 28, metal: false, shape: "bottle", points: 2 } },
+  { id: "cup", name: "透明塑膠杯", hint: "外觀相似", it: { truth: "cup", label: "pet", conf: 0.58, weight: 9, metal: false, shape: "cup", points: 2 } },
+  { id: "dirty", name: "沒倒乾淨的寶特瓶", hint: "重量異常", it: { truth: "pet", dirty: true, label: "pet", conf: 0.94, weight: 342, metal: false, shape: "bottle", points: 2 } },
+  { id: "can", name: "壓扁的鋁罐", hint: "外觀被破壞", it: { truth: "can", label: "can", conf: 0.61, weight: 14, metal: true, shape: "irregular", points: 3 } },
+  { id: "trash", name: "便當盒", hint: "無法辨識", it: { truth: "trash", label: "carton", conf: 0.32, weight: 75, metal: false, shape: "irregular", points: 3 } },
+  { id: "limit", name: "寶特瓶（點數已滿）", hint: "每日上限", it: { truth: "pet", label: "pet", conf: 0.97, weight: 31, metal: false, shape: "bottle", points: 20 } },
+  { id: "risk", name: "信心偏高的塑膠杯", hint: "門檻太低的風險", it: { truth: "cup", label: "pet", conf: 0.88, weight: 16, metal: false, shape: "cup", points: 2 } },
+  { id: "carton", name: "鋁箔包", hint: "一般情況", it: { truth: "carton", label: "carton", conf: 0.91, weight: 14, metal: false, shape: "box", points: 5 } }
+];
+
+const S = { mode: "preset", preset: PRESETS[0], res: null, idx: 0, timer: null, item: null };
+
+function initSim() {
+  document.getElementById("flow").innerHTML = NODES.map((N, i) => `
+    <div class="node" id="n-${N.id}">
+      <div class="t"><span class="num">${N.n}</span>${N.name}${N.ai ? ' <span class="badge ai">AI</span>' : ""}</div>
+      <div class="d" id="d-${N.id}">${N.d}</div>
+      <div class="msg" id="m-${N.id}"></div>
+    </div>
+    ${i < NODES.length - 1 ? '<div class="ar">↓</div>' : ""}`).join("");
+  document.getElementById("code").innerHTML = CODE.map((c, i) => `<div id="L${i}">${c}</div>`).join("");
+
+  const sc = document.getElementById("scen");
+  sc.innerHTML = PRESETS.map(p => `<button data-id="${p.id}">${p.name}<small>${p.hint}</small></button>`).join("");
+  sc.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    S.preset = PRESETS.find(p => p.id === b.dataset.id); resetSim();
+  }));
+
+  document.getElementById("cTruth").innerHTML = Object.keys(LABEL).map(k => `<option value="${k}">${LABEL[k]}</option>`).join("");
+  document.getElementById("cShape").innerHTML = Object.keys(SHAPE).map(k => `<option value="${k}">${SHAPE[k]}</option>`).join("");
+  [["cConf", "oConf", v => (+v).toFixed(2)], ["cWeight", "oWeight", v => v], ["cPoints", "oPoints", v => v]].forEach(([i, o, f]) => {
+    const el = document.getElementById(i);
+    el.addEventListener("input", () => { document.getElementById(o).textContent = f(el.value); resetSim(); });
+  });
+  ["cTruth", "cLabel", "cMetal", "cShape"].forEach(i => document.getElementById(i).addEventListener("change", resetSim));
+
+  document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click", () => {
+    S.mode = b.dataset.m;
+    document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b));
+    document.getElementById("presetBox").style.display = S.mode === "preset" ? "" : "none";
+    document.getElementById("customBox").style.display = S.mode === "custom" ? "" : "none";
+    resetSim();
+  }));
+
+  const th = document.getElementById("thSlider");
+  th.addEventListener("input", () => setTh(+th.value));
+
+  document.getElementById("btnNext").addEventListener("click", () => { stopAuto(); stepSim(); });
+  document.getElementById("btnAuto").addEventListener("click", toggleAuto);
+  document.getElementById("btnReset").addEventListener("click", resetSim);
+  resetSim();
+}
+
+function setTh(v) {
+  CFG.th = Math.round(v * 100) / 100;
+  document.getElementById("thSlider").value = CFG.th;
+  document.getElementById("oTh").textContent = CFG.th.toFixed(2);
+  document.getElementById("trTh").value = CFG.th;
+  document.getElementById("oTrTh").textContent = CFG.th.toFixed(2);
+  resetSim();
+}
+
+function currentItem() {
+  if (S.mode === "preset") return Object.assign({}, S.preset.it);
+  return {
+    truth: document.getElementById("cTruth").value,
+    dirty: false,
+    label: document.getElementById("cLabel").value,
+    conf: +(+document.getElementById("cConf").value).toFixed(2),
+    weight: +document.getElementById("cWeight").value,
+    metal: document.getElementById("cMetal").value === "1",
+    shape: document.getElementById("cShape").value,
+    points: +document.getElementById("cPoints").value
+  };
+}
+
+function resetSim() {
+  stopAuto();
+  document.querySelectorAll("#scen button").forEach(b => b.classList.toggle("on", b.dataset.id === S.preset.id));
+  S.item = currentItem();
+  if (S.mode === "custom" && CATS[S.item.truth]) S.item.dirty = S.item.weight > CATS[S.item.truth].max;
+  S.res = decide(S.item, CFG);
+  S.idx = 0;
+  NODES.forEach(N => { document.getElementById("n-" + N.id).className = "node"; });
+  document.querySelectorAll("#flow .msg").forEach(m => { m.textContent = ""; m.className = "msg"; });
+  document.getElementById("d-res").textContent = "等待模擬";
+  document.querySelectorAll("#code div").forEach(d => d.className = "");
+  document.getElementById("log").innerHTML = '<li class="empty">按「下一步」開始。</li>';
+  const sc = document.getElementById("screen");
+  sc.className = "screen";
+  sc.innerHTML = '<span class="big">請投入回收物</span><small>等待投入</small>';
+  document.getElementById("truth").className = "truth";
+  document.getElementById("json").textContent = "（流程結束後產生）";
+  document.getElementById("btnNext").disabled = false;
+}
+
+function stepSim() {
+  const tr = S.res.trace;
+  if (S.idx > tr.length) return;
+  if (S.idx === 0) document.getElementById("log").innerHTML = "";
+  document.querySelectorAll(".node.active").forEach(el => { el.classList.remove("active"); el.classList.add("done"); });
+  document.querySelectorAll("#code div").forEach(d => d.className = "");
+
+  if (S.idx < tr.length) {
+    const s = tr[S.idx];
+    const nodeEl = document.getElementById("n-" + s.node);
+    nodeEl.classList.add("active");
+    s.lines.forEach(l => document.getElementById("L" + l).className = s.flag === "bad" ? "hl-bad" : "hl");
+    const N = NODES.find(n => n.id === s.node);
+    const li = document.createElement("li");
+    if (s.flag) li.className = s.flag;
+    li.innerHTML = `<b>步驟 ${N.n}</b>${s.msg}`;
+    document.getElementById("log").appendChild(li);
+    const m = document.getElementById("m-" + s.node);
+    m.textContent = s.msg;
+    m.className = "msg" + (s.flag ? " " + s.flag : "");
+    if (narrow()) smoothTo(nodeEl, "center");
+  } else {
+    finishSim();
+  }
+  S.idx++;
+}
+
+function finishSim() {
+  const r = S.res, it = S.item;
+  const visited = new Set(r.trace.map(s => s.node));
+  NODES.forEach(N => { if (N.id !== "res" && !visited.has(N.id)) document.getElementById("n-" + N.id).classList.add("skip"); });
+
+  const verdict = judgeTruth(it, r);
+  const resNode = document.getElementById("n-res");
+  resNode.classList.add(verdict === "misAccept" ? "res-warn" : r.ok ? "res-ok" : "res-bad");
+  document.getElementById("d-res").textContent = r.ok ? `收下：${LABEL[r.cat]}` : `退回：${r.reason}`;
+
+  const screens = {
+    "非收受類別": ["本機不收塑膠杯", "請改投塑膠類回收桶"],
+    "無法辨識": ["無法辨識", "請改投一般垃圾"],
+    "過重（未倒乾淨）": ["請倒乾淨再投入", "瓶內可能還有液體"],
+    "過輕（疑似誤判）": ["無法確認類別", "請確認物品後重新投入"]
+  };
+  const sc = document.getElementById("screen");
+  sc.className = "screen " + (r.ok ? "ok" : "bad");
+  const txt = r.ok ? [r.gain ? "分類正確！+1 點" : "感謝回收！", r.gain ? LABEL[r.cat] : "今日點數已達上限"] : screens[r.reason];
+  sc.innerHTML = `<span class="big">${txt[0]}</span><small>${txt[1]}</small>`;
+
+  const tb = document.getElementById("truth");
+  tb.className = "truth show " + (verdict === "misAccept" ? "miss" : "good");
+  tb.textContent = verdict === "misAccept"
+    ? `注意：實際物品是「${LABEL[it.truth]}${it.dirty ? "（未倒乾淨）" : ""}」，系統卻收下了。這是誤收，而且系統自己看不見，只能靠人工抽查發現。`
+    : verdict === "wrongReject"
+      ? `實際物品是「${LABEL[it.truth]}」，但被退回了（誤退）。使用者需要再投一次。`
+      : `實際物品是「${LABEL[it.truth]}${it.dirty ? "（未倒乾淨）" : ""}」，系統判定正確。`;
+
+  const now = new Date(), p = v => String(v).padStart(2, "0");
+  document.getElementById("json").textContent = JSON.stringify({
+    時間: `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`,
+    機器編號: "REC-01",
+    判定類別: r.cat ? LABEL[r.cat] : "無法辨識",
+    判定方式: r.used === "cnn" ? "CNN 直接採用" : "感測融合",
+    信心分數: it.conf,
+    門檻: CFG.th,
+    重量g: it.weight,
+    是否退回: !r.ok,
+    退回原因: r.reason,
+    加點: r.gain
+  }, null, 2);
+  document.getElementById("btnNext").disabled = true;
+  stopAuto();
+  if (narrow()) smoothTo(document.getElementById("resCard"), "start");
+}
+
+function toggleAuto() {
+  if (S.timer) { stopAuto(); return; }
+  if (S.idx > S.res.trace.length) resetSim();
+  document.getElementById("btnAuto").textContent = "暫停";
+  stepSim();
+  S.timer = setInterval(() => { if (S.idx > S.res.trace.length) stopAuto(); else stepSim(); }, 1300);
+}
+function stopAuto() {
+  if (S.timer) clearInterval(S.timer);
+  S.timer = null;
+  const b = document.getElementById("btnAuto");
+  if (b) b.textContent = "自動播放";
+}
+
+/* =========================================================
+   5 狀態機（電腦用橫式圖、手機用直式圖）
+   ========================================================= */
+const STATES = {
+  IDLE:      { name: "待機", desc: "等待使用者投入；螢幕顯示「請投入回收物」。" },
+  SENSING:   { name: "偵測與量測", desc: "紅外線觸發，拍照並量測重量、金屬、輪廓。此時不接受第二件物品。" },
+  JUDGING:   { name: "判定中", desc: "CNN 分類，必要時感測融合，再比對重量規則。" },
+  SORTING:   { name: "分流中", desc: "擋板轉向對應回收桶，會員加點。" },
+  RETURNING: { name: "退回中", desc: "物品送回退回口，螢幕顯示原因，等待使用者取回。" },
+  UPLOADING: { name: "上傳紀錄", desc: "上傳事件紀錄；斷網時先暫存在機器上，恢復後補傳。" },
+  PAUSED:    { name: "暫停服務", desc: "回收桶已滿，暫停收件並通知清潔人員清運。", err: true },
+  FAULT:     { name: "故障", desc: "感測器或擋板異常，停止運作並通知維修。", err: true }
+};
+const SM_LAYOUT = {
+  wide: {
+    vb: [900, 380], W: 150, H: 50,
+    pos: { IDLE: [30, 150], SENSING: [230, 60], JUDGING: [440, 60], SORTING: [680, 20], RETURNING: [680, 130], UPLOADING: [440, 250], PAUSED: [30, 300], FAULT: [230, 300] },
+    paths: [
+      ["insert", "M180 165 L230 85", [[182, 110, "投入物品"]]],
+      ["measured", "M380 85 L440 85", [[384, 76, "量測完成"]]],
+      ["accept", "M590 77 L680 45", [[600, 52, "收下"]]],
+      ["reject", "M590 93 L680 155", [[604, 136, "退回"]]],
+      ["sorted", "M830 45 L870 45 L870 285 L590 285", [[800, 300, "分流完成"]]],
+      ["taken", "M755 180 L755 265 L590 265", [[765, 222, "使用者取回"]]],
+      ["uploaded", "M440 267 L135 267 L135 200", [[318, 258, "上傳完成／斷網暫存"]]],
+      ["full", "M85 200 L85 300", [[20, 255, "桶滿"]]],
+      ["emptied", "M110 300 L110 200", [[116, 255, "清運"]]],
+      ["fault", "M305 300 L305 110", [[312, 200, "故障／維修"]], true]
+    ],
+    note: [400, 345, "「故障」可從待機、偵測、判定、分流、退回任一狀態進入", "start"]
+  },
+  tall: {
+    vb: [400, 520], W: 110, H: 44,
+    pos: { IDLE: [115, 20], SENSING: [115, 106], JUDGING: [115, 192], SORTING: [30, 290], RETURNING: [200, 290], UPLOADING: [115, 388], PAUSED: [280, 20], FAULT: [280, 106] },
+    paths: [
+      ["insert", "M170 64 L170 104", [[178, 89, "投入物品"]]],
+      ["measured", "M170 150 L170 190", [[178, 175, "量測完成"]]],
+      ["accept", "M155 236 L95 288", [[120, 258, "收下", "end"]]],
+      ["reject", "M185 236 L245 288", [[220, 258, "退回"]]],
+      ["sorted", "M85 334 L85 410 L113 410", [[78, 378, "分流完成", "end"]]],
+      ["taken", "M255 334 L255 410 L227 410", [[263, 378, "使用者取回"]]],
+      ["uploaded", "M170 432 L170 456 L12 456 L12 42 L113 42", [[24, 478, "上傳完成／斷網暫存"]]],
+      ["full", "M225 34 L278 34", [[251, 26, "桶滿", "middle"]]],
+      ["emptied", "M280 50 L227 50", [[251, 68, "清運", "middle"]]],
+      ["fault", "M278 128 L227 128", [[251, 120, "故障", "middle"], [251, 145, "維修", "middle"]], true]
+    ],
+    note: [200, 506, "「故障」可從任一運作中狀態進入", "middle"]
+  }
+};
+const EVENTS = [
+  { id: "insert", name: "投入物品", from: ["IDLE"], to: "SENSING" },
+  { id: "measured", name: "量測完成", from: ["SENSING"], to: "JUDGING" },
+  { id: "accept", name: "判定收下", from: ["JUDGING"], to: "SORTING" },
+  { id: "reject", name: "判定退回", from: ["JUDGING"], to: "RETURNING" },
+  { id: "sorted", name: "分流完成", from: ["SORTING"], to: "UPLOADING" },
+  { id: "taken", name: "使用者取回", from: ["RETURNING"], to: "UPLOADING" },
+  { id: "uploaded", name: "上傳完成", from: ["UPLOADING"], to: "IDLE" },
+  { id: "offline", name: "網路中斷（暫存）", from: ["UPLOADING"], to: "IDLE" },
+  { id: "full", name: "回收桶已滿", from: ["IDLE"], to: "PAUSED" },
+  { id: "emptied", name: "清運完成", from: ["PAUSED"], to: "IDLE" },
+  { id: "fault", name: "發生故障", from: ["IDLE", "SENSING", "JUDGING", "SORTING", "RETURNING"], to: "FAULT" },
+  { id: "fixed", name: "維修完成", from: ["FAULT"], to: "IDLE" }
+];
+const SM = { cur: "IDLE", cache: 0, busy: false, last: null };
+
+function drawSM() {
+  const tall = MQ_TALL.matches;
+  const L = tall ? SM_LAYOUT.tall : SM_LAYOUT.wide;
+  const svg = document.getElementById("smsvg");
+  svg.setAttribute("viewBox", `0 0 ${L.vb[0]} ${L.vb[1]}`);
+  svg.classList.toggle("tall", tall);
+  let s = `<defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b3bac6"/></marker>
+    <marker id="ahGo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2f6fdb"/></marker></defs>`;
+  L.paths.forEach(([id, d, labels, both]) => {
+    s += `<path class="tr" id="tr-${id}" d="${d}" marker-end="url(#ah)"${both ? ' marker-start="url(#ah)"' : ""}/>`;
+    labels.forEach(([x, y, txt, anchor]) => { s += `<text class="tl" x="${x}" y="${y}" text-anchor="${anchor || "start"}">${txt}</text>`; });
+  });
+  Object.keys(STATES).forEach(k => {
+    const [x, y] = L.pos[k];
+    s += `<g class="st ${STATES[k].err ? "err" : ""}" id="st-${k}"><rect x="${x}" y="${y}" width="${L.W}" height="${L.H}" rx="10"/>
+      <text x="${x + L.W / 2}" y="${y + L.H / 2 + 5}" text-anchor="middle">${STATES[k].name}</text></g>`;
+  });
+  s += `<text class="tl" x="${L.note[0]}" y="${L.note[1]}" text-anchor="${L.note[3]}">${L.note[2]}</text>`;
+  svg.innerHTML = s;
+}
+
+function initState() {
+  drawSM();
+  const box = document.getElementById("evts");
+  box.innerHTML = EVENTS.map(e => `<button class="btn" data-e="${e.id}">${e.name}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => fire(b.dataset.e)));
+  document.getElementById("smAutoOk").addEventListener("click", () => autoRun(["insert", "measured", "accept", "sorted", "uploaded"]));
+  document.getElementById("smAutoBad").addEventListener("click", () => autoRun(["insert", "measured", "reject", "taken", "uploaded"]));
+  document.getElementById("smLog").innerHTML = '<li class="empty">按下事件按鈕，觀察狀態如何轉換。</li>';
+  renderSM(null);
+  onMQ(MQ_TALL, () => { drawSM(); renderSM(SM.last); });
+}
+
+function fire(eid) {
+  const e = EVENTS.find(x => x.id === eid);
+  if (!e.from.includes(SM.cur)) return false;
+  const prev = SM.cur;
+  SM.cur = e.to;
+  let extra = "";
+  if (eid === "offline") { SM.cache++; extra = `（紀錄暫存在機器上，共 ${SM.cache} 筆）`; }
+  if (eid === "uploaded" && SM.cache > 0) { extra = `（同時補傳暫存的 ${SM.cache} 筆紀錄）`; SM.cache = 0; }
+  const log = document.getElementById("smLog");
+  if (log.querySelector(".empty")) log.innerHTML = "";
+  const li = document.createElement("li");
+  li.className = e.to === "FAULT" || e.to === "PAUSED" ? "bad" : e.to === "IDLE" ? "ok" : "";
+  li.innerHTML = `<b>${e.name}</b>${STATES[prev].name} → ${STATES[e.to].name}${extra}`;
+  log.prepend(li);
+  while (log.children.length > 8) log.removeChild(log.lastChild);
+  renderSM(eid);
+  return true;
+}
+
+function renderSM(lastEvent) {
+  SM.last = lastEvent || null;
+  Object.keys(STATES).forEach(k => document.getElementById("st-" + k).classList.toggle("cur", k === SM.cur));
+  document.querySelectorAll("#smsvg .tr").forEach(p => {
+    p.classList.remove("go");
+    p.setAttribute("marker-end", "url(#ah)");
+    if (p.hasAttribute("marker-start")) p.setAttribute("marker-start", "url(#ah)");
+  });
+  const map = { offline: "uploaded", fixed: "fault" };
+  const pid = SM.last ? (map[SM.last] || SM.last) : null;
+  const path = pid && document.getElementById("tr-" + pid);
+  if (path) {
+    path.classList.add("go");
+    path.setAttribute("marker-end", "url(#ahGo)");
+    if (path.hasAttribute("marker-start")) path.setAttribute("marker-start", "url(#ahGo)");
+  }
+  document.getElementById("smCur").textContent = STATES[SM.cur].name;
+  document.getElementById("smDesc").textContent = STATES[SM.cur].desc;
+  document.querySelectorAll("#evts button").forEach(b => {
+    const e = EVENTS.find(x => x.id === b.dataset.e);
+    b.disabled = SM.busy || !e.from.includes(SM.cur);
+  });
+  const c = document.getElementById("cache");
+  c.className = "cache" + (SM.cache ? " on" : "");
+  c.textContent = SM.cache ? `暫存紀錄：${SM.cache} 筆（等待網路恢復後補傳）` : "暫存紀錄：0 筆";
+}
+
+function autoRun(seq) {
+  if (SM.busy) return;
+  if (SM.cur !== "IDLE") {
+    const li = document.createElement("li");
+    li.className = "bad";
+    li.innerHTML = `<b>無法開始</b>目前是「${STATES[SM.cur].name}」，必須回到「待機」才能投入。`;
+    document.getElementById("smLog").prepend(li);
+    return;
+  }
+  SM.busy = true;
+  let i = 0;
+  const t = setInterval(() => {
+    fire(seq[i]); i++;
+    if (i >= seq.length) { clearInterval(t); SM.busy = false; renderSM(seq[seq.length - 1]); }
+  }, 800);
+}
+
+/* =========================================================
+   6 雲端分析
+   ========================================================= */
+const MACHINES = [
+  { id: "dorm", name: "宿舍", hours: [1,0,0,0,0,0,1,2,3,2,2,3,6,6,3,2,3,4,6,7,8,8,6,3] },
+  { id: "class", name: "教學大樓", hours: [0,0,0,0,0,0,0,1,4,5,5,6,8,7,5,5,5,4,2,1,1,0,0,0] }
+];
+const PERIODS = [["早上", 6, 12], ["下午", 12, 18], ["晚上", 18, 24], ["深夜", 0, 6]];
+const CL = { seed: 20261209, prev: null };
+
+function simulateDay(seed, pol) {
+  const r = rng(seed);
+  const ev = [];
+  MACHINES.forEach(M => {
+    for (let k = 0; k < 140; k++) {
+      const hour = +pick(r, Object.fromEntries(M.hours.map((w, h) => [h, w])));
+      const nightDorm = M.id === "dorm" && hour >= 20;
+      const it = genItem(r, { icon: pol.icon, sink: pol.sink, patrol: pol.patrol, nightDorm });
+      it.points = Math.floor(r() * 8);
+      const res = decide(it, CFG);
+      ev.push({ m: M.id, hour, acct: "#0" + String(100 + Math.floor(r() * 60)), it, res, v: judgeTruth(it, res) });
+    }
+  });
+  for (let k = 0; k < 34; k++) {
+    const it = { truth: "pet", label: "pet", conf: 0.95, weight: 26, metal: false, shape: "bottle", points: Math.min(20, k) };
+    const res = decide(it, CFG);
+    ev.push({ m: "dorm", hour: 21, acct: "#0981", it, res, v: "correct" });
+  }
+  return ev;
+}
+
+function summarize(ev) {
+  const rej = ev.filter(e => !e.res.ok);
+  const reasons = {};
+  rej.forEach(e => reasons[e.res.reason] = (reasons[e.res.reason] || 0) + 1);
+  const heat = {};
+  MACHINES.forEach(M => PERIODS.forEach(P => heat[M.id + P[0]] = 0));
+  const per = h => PERIODS.find(P => h >= P[1] && h < P[2])[0];
+  rej.forEach(e => heat[e.m + per(e.hour)]++);
+  const hours = Array(24).fill(0);
+  ev.forEach(e => hours[e.hour]++);
+  const acct = {};
+  ev.forEach(e => acct[e.acct] = (acct[e.acct] || 0) + 1);
+  const counts = Object.values(acct).sort((a, b) => a - b);
+  const median = counts[Math.floor(counts.length / 2)];
+  const flagged = Object.entries(acct).filter(([, n]) => n >= Math.max(15, median * 4)).sort((a, b) => b[1] - a[1]);
+  const unknown = ev.filter(e => e.res.reason === "無法辨識");
+  const shapes = {};
+  unknown.forEach(e => shapes[e.it.shape] = (shapes[e.it.shape] || 0) + 1);
+  return {
+    total: ev.length, rej: rej.length,
+    fusion: ev.filter(e => e.res.used === "fusion").length,
+    mis: ev.filter(e => e.v === "misAccept").length,
+    reasons, heat, hours, flagged, median, shapes
+  };
+}
+
+function initCloud() {
+  document.getElementById("runDay").addEventListener("click", () => runCloud(false, true));
+  document.getElementById("newSeed").addEventListener("click", () => { CL.seed = Math.floor(Math.random() * 1e9); CL.prev = null; runCloud(true, true); });
+  runCloud(true, false);
+}
+
+function runCloud(fresh, scroll) {
+  const pol = { icon: pIcon.checked, sink: pSink.checked, patrol: pPatrol.checked };
+  const s = summarize(simulateDay(CL.seed, pol));
+  const prev = fresh ? null : CL.prev;
+  const d = (now, before) => {
+    if (before == null || now === before) return "";
+    const diff = now - before;
+    return `<span class="delta ${diff < 0 ? "down" : "up"}">${diff > 0 ? "+" : ""}${diff}</span>`;
+  };
+
+  document.getElementById("kpis").innerHTML = [
+    ["總投入件數", s.total, prev && prev.total],
+    ["退回件數", s.rej, prev && prev.rej],
+    ["交給感測融合", s.fusion, prev && prev.fusion],
+    ["異常帳號", s.flagged.length, prev && prev.flagged.length]
+  ].map(k => `<div class="kpi"><span>${k[0]}</span><b>${k[1]}</b>${d(k[1], k[2])}</div>`).join("");
+
+  const rk = Object.entries(s.reasons).sort((a, b) => b[1] - a[1]);
+  const maxR = Math.max(1, ...rk.map(x => x[1]));
+  document.getElementById("reasons").innerHTML = rk.map(([k, v]) => `
+    <div class="bar"><span>${k}</span><div class="track"><div class="fill" style="width:${v / maxR * 100}%"></div></div><span class="v">${v}${d(v, prev && prev.reasons[k])}</span></div>`).join("");
+
+  const hmax = Math.max(1, ...Object.values(s.heat));
+  const maxKey = Object.keys(s.heat).reduce((a, b) => s.heat[a] >= s.heat[b] ? a : b);
+  document.getElementById("heat").innerHTML = `<tr><th></th>${PERIODS.map(P => `<th>${P[0]}</th>`).join("")}</tr>` +
+    MACHINES.map(M => `<tr><th>${M.name}</th>${PERIODS.map(P => {
+      const v = s.heat[M.id + P[0]], a = v / hmax;
+      return `<td class="${M.id + P[0] === maxKey ? "max" : ""}" style="background:rgba(196,66,58,${0.08 + a * 0.55});color:${a > 0.6 ? "#fff" : "inherit"}">${v}</td>`;
+    }).join("")}</tr>`).join("");
+
+  const hmx = Math.max(...s.hours), peak = s.hours.indexOf(hmx);
+  document.getElementById("hours").innerHTML = s.hours.map((v, h) =>
+    `<div class="${h === peak ? "peak" : ""}" style="height:${v / hmx * 100}%" title="${h} 時：${v} 件"></div>`).join("");
+
+  const hotM = MACHINES.find(M => maxKey.startsWith(M.id));
+  const hotP = maxKey.replace(hotM.id, "");
+  const topShape = Object.entries(s.shapes).sort((a, b) => b[1] - a[1])[0];
+  const f = [];
+  if (rk[0]) f.push(`<b>最常見的退回原因是「${rk[0][0]}」</b>，共 ${rk[0][1]} 件，佔退回的 ${Math.round(rk[0][1] / s.rej * 100)}%。→ 建議對策：${{ "非收受類別": "加貼塑膠杯與寶特瓶對照圖示", "過重（未倒乾淨）": "在回收區設置倒水槽", "無法辨識": "檢查設置地點是否常被丟一般垃圾" }[rk[0][0]] || "實地確認原因"}。`);
+  f.push(`<b>退回熱點在「${hotM.name}・${hotP}」</b>，共 ${s.heat[maxKey]} 件。→ 由人實地確認原因，再決定是否加強巡查或調整位置。`);
+  if (topShape) f.push(`<b>無法辨識的物品中，「${SHAPE[topShape[0]]}」最多</b>（${topShape[1]} 件），可能是模型沒學過的新品項。→ 蒐集這些影像，納入下一次再訓練。`);
+  if (s.flagged.length) f.push(`<b>偵測到 ${s.flagged.length} 個異常帳號</b>，例如 ${s.flagged[0][0]} 一天投入 ${s.flagged[0][1]} 件（一般帳號約 ${s.median} 件）。→ 交由人工確認，不自動停權。`);
+  document.getElementById("findings").innerHTML = f.map(x => `<div class="finding">${x}</div>`).join("");
+
+  document.getElementById("anom").innerHTML = `
+    <table class="heat" style="border-spacing:0 4px">
+      <tr><th>帳號</th><th>今日投入</th><th>判斷</th></tr>
+      ${s.flagged.slice(0, 3).map(([a, n]) => `<tr><td style="text-align:left">${a}</td><td>${n} 件</td><td><span class="badge bad">待人工確認</span></td></tr>`).join("")}
+      <tr><td style="text-align:left">一般帳號（中位數）</td><td>${s.median} 件</td><td><span class="badge ok">正常</span></td></tr>
+    </table>
+    <p class="note">簡化示意：用「超過中位數 4 倍且至少 15 件」判斷，實際系統可用 Isolation Forest。每日點數上限已先擋下大部分刷點。</p>`;
+
+  document.getElementById("blind").innerHTML = `本次模擬中有 <b style="color:var(--warn)">${s.mis} 件誤收</b>：物品被錯誤收下，不會產生退回紀錄，所以系統的報表裡看不到。<br>→ 這是 AI 的盲點，必須靠<b>定期人工抽查回收桶</b>才能發現，並用結果調整信心門檻（目前 ${CFG.th.toFixed(2)}）。`;
+
+  CL.prev = s;
+  if (scroll && narrow()) smoothTo(document.getElementById("kpis"), "start");
+}
+
+/* =========================================================
+   7 門檻權衡（圖表依螢幕寬度重畫，文字不會縮到看不見）
+   ========================================================= */
+let TR_DATA = null, TR_ROWS = null;
+function trData() {
+  if (TR_DATA) return TR_DATA;
+  const r = rng(777);
+  TR_DATA = Array.from({ length: 1000 }, () => genItem(r, { nightDorm: r() < 0.2 }));
+  return TR_DATA;
+}
+function evalTh(th) {
+  const data = trData(), cfg = { th, limit: 99 };
+  let fusion = 0, mis = 0, wrongRej = 0, time = 0;
+  data.forEach(it => {
+    const res = decide(it, cfg);
+    if (res.used === "fusion") fusion++;
+    const v = judgeTruth(it, res);
+    if (v === "misAccept") mis++;
+    if (v === "wrongReject") wrongRej++;
+    time += res.used === "fusion" ? 0.5 : 0.15;
+  });
+  return { fusion: fusion / data.length * 100, mis, wrongRej, avg: time / data.length };
+}
+function drawTradeoff() {
+  const svg = document.getElementById("trChart");
+  const avail = svg.getBoundingClientRect().width || 700;
+  const W = Math.round(Math.max(300, Math.min(700, avail)));
+  const H = W < 480 ? 300 : 330;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+  if (!TR_ROWS) {
+    TR_ROWS = [];
+    for (let t = 50; t <= 99; t++) TR_ROWS.push(Object.assign({ t: t / 100 }, evalTh(t / 100)));
+  }
+  const rows = TR_ROWS;
+  const x0 = 44, x1 = W - 50, y0 = H - 52, y1 = 20;
+  const maxMis = Math.max(10, ...rows.map(r => r.mis));
+  const X = t => x0 + (t - 0.5) / 0.49 * (x1 - x0);
+  const Ym = v => y0 - v / maxMis * (y0 - y1);
+  const Yf = v => y0 - v / 100 * (y0 - y1);
+  const line = (f, key) => rows.map((r, i) => `${i ? "L" : "M"}${X(r.t).toFixed(1)} ${f(r[key]).toFixed(1)}`).join(" ");
+
+  let s = `<line class="axis" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y0}"/><line class="axis" x1="${x0}" y1="${y1}" x2="${x0}" y2="${y0}"/><line class="axis" x1="${x1}" y1="${y1}" x2="${x1}" y2="${y0}"/>`;
+  [0.5, 0.6, 0.7, 0.8, 0.9, 0.99].forEach(t => { s += `<text class="lbl" x="${X(t)}" y="${y0 + 18}" text-anchor="middle">${t.toFixed(2)}</text>`; });
+  [0, 0.5, 1].forEach(k => {
+    s += `<text class="lbl" x="${x0 - 8}" y="${Ym(maxMis * k) + 4}" text-anchor="end" style="fill:var(--bad)">${Math.round(maxMis * k)}</text>`;
+    s += `<text class="lbl" x="${x1 + 8}" y="${Yf(100 * k) + 4}" style="fill:var(--ai)">${100 * k}%</text>`;
+  });
+  s += `<text class="lbl" x="${(x0 + x1) / 2}" y="${y0 + 38}" text-anchor="middle">信心門檻</text>`;
+  s += `<path d="${line(Yf, "fusion")}" fill="none" stroke="var(--ai)" stroke-width="2.5"/>`;
+  s += `<path d="${line(Ym, "mis")}" fill="none" stroke="var(--bad)" stroke-width="2.5"/>`;
+  const cur = rows.find(r => Math.abs(r.t - CFG.th) < 0.001) || Object.assign({ t: CFG.th }, evalTh(CFG.th));
+  s += `<line x1="${X(CFG.th)}" y1="${y1}" x2="${X(CFG.th)}" y2="${y0}" stroke="var(--active)" stroke-dasharray="4 4" stroke-width="1.5"/>`;
+  s += `<circle cx="${X(CFG.th)}" cy="${Ym(cur.mis)}" r="5" fill="var(--bad)"/><circle cx="${X(CFG.th)}" cy="${Yf(cur.fusion)}" r="5" fill="var(--ai)"/>`;
+  svg.innerHTML = s;
+
+  document.getElementById("trStats").innerHTML = `
+    <div class="bar kv"><span>交給感測融合</span><b>${cur.fusion.toFixed(1)}%</b></div>
+    <div class="bar kv"><span>誤收（每 1000 件）</span><b style="color:var(--bad)">${cur.mis} 件</b></div>
+    <div class="bar kv"><span>誤退（每 1000 件）</span><b>${cur.wrongRej} 件</b></div>
+    <div class="bar kv"><span>平均判定時間</span><b>${cur.avg.toFixed(2)} 秒</b></div>
+    <p class="note">假設 CNN 判定 0.15 秒、感測融合另需 0.35 秒。</p>`;
+}
+function initTradeoff() {
+  const s = document.getElementById("trTh");
+  s.addEventListener("input", () => {
+    CFG.th = +(+s.value).toFixed(2);
+    document.getElementById("oTrTh").textContent = CFG.th.toFixed(2);
+    document.getElementById("thSlider").value = CFG.th;
+    document.getElementById("oTh").textContent = CFG.th.toFixed(2);
+    drawTradeoff();
+  });
+  document.getElementById("trApply").addEventListener("click", () => { setTh(CFG.th); go("sim"); });
+}
+
+/* =========================================================
+   8 表格：手機版改成卡片時顯示欄位名稱
+   ========================================================= */
+function labelTables() {
+  document.querySelectorAll("table.t").forEach(t => {
+    const heads = Array.from(t.querySelectorAll("th")).map(th => th.textContent.trim());
+    t.querySelectorAll("tr").forEach(tr => Array.from(tr.children).forEach((td, i) => {
+      if (td.tagName === "TD") td.setAttribute("data-label", heads[i] || "");
+    }));
+  });
+}
+
+/* =========================================================
+   啟動
+   ========================================================= */
+const pIcon = document.getElementById("pIcon");
+const pSink = document.getElementById("pSink");
+const pPatrol = document.getElementById("pPatrol");
+
+buildNav();
+initHome();
+initProblems();
+initArch();
+initSim();
+initState();
+initCloud();
+initTradeoff();
+labelTables();
+const pageFromHash = () => location.hash.replace(/^#\/?/, "");
+go(pageFromHash() || "home");
+window.addEventListener("hashchange", () => go(pageFromHash()));
+window.addEventListener("resize", debounce(() => {
+  if (document.getElementById("tradeoff").classList.contains("on")) drawTradeoff();
+}, 150));
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= PAGES.length) { go(PAGES[n - 1].id); return; }
+  const onSim = document.getElementById("sim").classList.contains("on");
+  if (onSim && (e.key === "ArrowRight" || e.key === " ")) { e.preventDefault(); stopAuto(); stepSim(); }
+  if (onSim && (e.key === "r" || e.key === "R")) resetSim();
+});
+</script>
+</body>
+</html>
